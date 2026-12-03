@@ -69,3 +69,18 @@ desktop.ini
 # 解析完转成 game/assets/data/*.json 之类的文本格式再入库
 # ---------------------------------------------------------------
 game/assets/data/*.bin
+
+# 调试产物：--shot / --items 等钩子存出来的视口截图。
+# 连 Godot 自动生成的 .import 一起忽略，否则会跑出一堆孤儿 import 文件。
+game/shot_*
+
+# Godot 导出产物（导出到 export/ 时整目录不入库）
+export/
+*.pck
+*.zip
+
+# 临时 / 备份文件
+*.bak
+*.orig
+*~
+*.swp

@@ -9,12 +9,14 @@ war_audio.py —— 丁果游戏 .war 音频 -> WAV
       1. 二进制 0x38ed8 处存在完整 89 项 IMA step table (int32);
       2. 每个 .war 的 nibble 直方图呈 IMA 典型分布 (0~3 与 8~11 高频, 12~15 极低);
       3. 解码后包络有明显起音/衰减, 是真实音频而非噪声。
-    采样率不在文件里, 由引擎播放时固定, 暂按 22050 Hz 处理 (--rate 可改)。
+    采样率不在文件里, 由引擎固定: 音效对象构造时写入 0x3E80 = 16000
+    (0x80A0DBA8), 输出设备按 8000Hz/16bit/mono 打开, 混音时 2:1 抽取,
+    听感仍是 16000 的音高与时长, 所以 WAV 按 16000 写。--rate 可改。
 
 用法:
     python war_audio.py extracted/res/pak_0x250000 -o extracted/wav
     python war_audio.py a.war -o a.wav --rate 11025
-    python war_audio.py a.war --mode pcm8      # 备用: 当 8bit PCM 试听
+    python war_audio.py a.war --mode pcm16      # 对照: 当 16bit PCM 试听(实为噪声)
 """
 
 import argparse
@@ -85,7 +87,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='.war -> WAV (IMA ADPCM 4bit mono)')
     ap.add_argument('input')
     ap.add_argument('-o', '--output', default='extracted/wav')
-    ap.add_argument('--rate', type=int, default=22050)
+    ap.add_argument('--rate', type=int, default=16000)
     ap.add_argument('--mode', default='ima4', choices=['ima4', 'pcm8', 'pcm16'])
     args = ap.parse_args(argv)
 

@@ -1,0 +1,53 @@
+[gd_scene load_steps=7 format=3 uid="uid://bbbreaker0game"]
+
+[ext_resource type="Script" path="res://script/game.gd" id="1_game"]
+[ext_resource type="Script" path="res://script/brick.gd" id="2_brick"]
+[ext_resource type="Script" path="res://script/ball.gd" id="3_ball"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_paddle"]
+size = Vector2(88, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
+size = Vector2(8, 320)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
+size = Vector2(240, 8)
+
+[node name="Game" type="Node2D"]
+script = ExtResource("1_game")
+
+[node name="Bricks" type="Node2D" parent="."]
+
+[node name="Paddle" type="AnimatableBody2D" parent="."]
+position = Vector2(120, 240)
+z_index = 4
+sync_to_physics = false
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Paddle"]
+shape = SubResource("RectangleShape2D_paddle")
+
+[node name="WallLeft" type="StaticBody2D" parent="."]
+position = Vector2(-4, 160)
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="WallLeft"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="WallRight" type="StaticBody2D" parent="."]
+position = Vector2(244, 160)
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="WallRight"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="WallTop" type="StaticBody2D" parent="."]
+position = Vector2(120, -4)
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="WallTop"]
+shape = SubResource("RectangleShape2D_wall_h")

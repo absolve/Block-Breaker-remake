@@ -30,6 +30,11 @@
 | `war_audio.py` | `.war` 音频 → WAV（4bit IMA ADPCM，单声道） |
 | `s2d_dis.py` | MIPS32 反汇编、函数表、字符串表、交叉引用 |
 | `bin_dump.py` | 那堆小 `.bin` 数据表的查看器 |
+| `bin_table.py` | `*.bin` **帧表**（图集切分表）解析器：rect 表 + 动画组 + 碎裂序列，`--json` 导出 `game/assets/data/frames.json` |
+| `level_dump.py` | `b.bin` 关卡数据 → 文本网格 / 统计（51 关，格式见 3.6） |
+| `dumpfunc.py` | 按地址区间从 `disasm.asm` 里抠出单个函数的反汇编，`python dumpfunc.py 0x80A050A0 0x2B0` |
+| `statedump.py` | 扫全代码里所有写 `+0xD8`（目标状态）的常量，重建状态跳转图 |
+| `sprite_probe.py` | 贴图核对：`zoom` 放大、`sheet` 拼对照表、`rows` 按行量包围盒、`cols` 找词块边界（见 3.7） |
 | `extract_all.ps1` | 上面全部跑一遍 |
 | `ghidra/` | Ghidra 导入参数 + 初始化脚本 |
 
@@ -116,8 +121,16 @@ version 1: 256 个 u16 RGB565 调色板 + width*height 个 u8 索引
 （唯一例外是每个 pak 的最后一张 `xzgk_a.s3dtex`，它的长度要靠包尾推出，工具会按 0xFF 填充裁掉）。
 
 透明色是 color key，不是 alpha 通道；各图取值不同（`brick` 是 `0x0007`、`ball` 是 `0x0005`、
-`casing` 是 `0x000E`），所以默认取像素 (0,0) 当 key。`--key freq` 可以改成"出现最多的颜色"，
-`--key none` 输出不透明 RGB。
+`casing` 是 `0x000E`）。默认 `auto` 取像素 (0,0) 当 key，但对 `casing` 这类 (0,0) 落在圆角上的图会失败
+（整块场地被当成不透明紫色，盖住背景）——改用 `--key freq`（取出现次数最多的颜色）即可，
+`casing` 用两种写法结果一致，透明洞都是 `x6..233 / y23..296`：
+
+```
+python tools\s3dtex.py extracted\res\pak_0x250000\casing.s3dtex -o game\assets\sprite\casing.png --key freq
+```
+
+`--key none` 输出不透明 RGB。仍然要大字纯色未抠的还有 `casing_a`（键 `0x00006a`）、
+`shuzi_d/e`、`ksks`、`suo`，做菜单/结算界面时再逐张处理。
 
 ### 3.4 .war 音频
 
@@ -136,24 +149,70 @@ py -3 tools\war_audio.py extracted\res\pak_0x250000\title.war -o test.wav --rate
 
 如果 11025 那版才不显慢/不显快，就把 `extract_all.ps1` 里的 `--rate` 改掉。
 
-### 3.5 小 .bin 数据表
+### 3.5 小 .bin 数据表（帧表，已完全解出）
 
-`ball/racket/brick/item/failed/sucessful.bin` 结构一致：
+`ball/racket/brick/item/failed/sucessful.bin` 结构一致，**就是图集切分表**：
 
 ```
-u16 version (常见 1)
-u16 count
-count × 4 字节记录   u8 × 4，疑似 [type, w, h, param]
-之后是变长区，形如 [n][n × {s8 x, s8 y, ...}]，看着像动画帧/偏移表，未完全拆解
+u8   version          实测恒 1
+u8   未知             实测 0
+u8   rectCount
+rect[rectCount]       4 字节/条，顺序 {x, y, w, h}
+u8   groupCount       组号 = draw_group() 的第 7 参 = 砖块/道具/球皮的类型
+每组：
+     u8   pad         实测恒 1（读了丢弃）
+     u8   unknown[5]  实测全 0
+     u8   frameCount
+     frame[]          4 字节/条 {rectIndex, flags, dx, dy}，dx/dy 有符号偏移，flags bit0/1 = 水平/垂直翻转
+u8   animCount
+每个动画： u8 len, len 组 {u8 group, u8 1}
 ```
 
-`ball.bin` 六条记录 `(0,10,10,10) (0,10,10,20) (1,8,8,28) (0,11,11,39) (0,7,7,46) (0,13,12,6)`
-——中间两个数像球体尺寸，最后一个数在 10~46 之间跳，可能是速度档位。这块等对照代码再定，
-先当参考数据。
+**坑**：头是 3 字节，不是 4。以前按 4 字节对齐解析，会把整张表错位一格，
+拼出「首字节是 y、字段是 `{y,w,h,x}`」的假象——y 其实一直明写在记录里。
+
+```
+python tools\bin_table.py                       # 打印六张表的组表
+python tools\bin_table.py --json                # 顺带导出 game/assets/data/frames.json
+python tools\bin_table.py --tile brick 3        # 查 brick 第 3 组用哪个矩形
+```
+
+`SHEETS` 现在是 `brick / ball / racket / item / sucessful / failed`，后两张是结算用的
+`chenggong`（WIN）与 `shibai`（Lose）：它们同样是「版本 1 + 3 字节头」的同构表，
+但对应图集是**同一个词的多档大小平铺**（WIN 是底部 2×2 四个 116×46），取一个词条就够。
+
+已确认的结论：
+
+- `brick.bin`：63 条 rect、68 组、6 套碎裂动画。前 12 组就是砖块类型 0..11
+  （组 0 → (76,0)、组 1 → (0,0)、组 2 → (19,0)…），类型 2→10→11 是绿砖的三段裂纹，
+  这是「组号=类型号、无偏移」最硬的旁证。
+- `ball.bin`：6 条 rect、6 组，组 → rect 是 `2/3/1/0/2/2`（球不按顺序放帧，组 3 才是正面球）。
+- `racket.bin`：15 条 rect、16 组；组 3/4/5 → 左帽 16×11、中段 20×11、右帽 16×11；组 8..14 是挡板碎裂动画。
+- `item.bin`：15 条 rect、14 组，全是 20×19 的道具图标。
 
 `str.bin` 是文本表：开头一段 u16 像是每字符宽度（15,15,15,15,14,4,5,10...），
 后面是位打包的文本数据，尚未解码。菜单里其实是中文（`menuui.s3dtex` 上直接写着
 "1—10关 / 11—20关 / 高分榜"），说明所谓 English 版主要改的是 UI 文案。
+
+### 3.6 `b.bin` 关卡数据（不是精灵表！）
+
+`b.bin` 是**关卡数据**，由 `0x80A0A148(screen, levelIndex)` 从 `.\res\b.bin` 读入。
+所有多字节字段是**大端**（和其它 bin 相反）。
+
+```
+u16 version = 2
+u32 end_of_levels + 10
+u32 file_size - 10
+u16 level_count = 51
+u32 table[level_count]        累计结束偏移，相对 base
+base = 12 + 4*count = 216
+单关 634 字节:
+  u16 0 | u16 12 (列) | u16 26 (行) | u16 0x10 | u16 0x08
+  12*26 个 2 字节单元格 {A, B}:  A=砖块(0xFF空, 0x00..0x09类型), B=第二层(0xFF无, 0x00有)
+  1 字节 0xFF 对齐
+```
+
+`python tools/level_dump.py` 可直接列出 51 关的砖块数/类型分布，`-l 0 3` 打印网格。
 
 ## 4. 建议的推进顺序
 

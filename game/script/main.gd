@@ -23,6 +23,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		get_tree().quit()
+	elif event.is_action_pressed("launch"):
+		get_tree().change_scene_to_file("res://scene/game.tscn")
 
 
 ## 只在调试构建里跑，往控制台打一行自检信息。
@@ -37,6 +39,15 @@ func _report() -> void:
 		_count_files(SPRITE_DIR, "png"),
 		_count_files(SOUND_DIR, "wav"),
 	])
+	var lv := LevelData.load_file()
+	if lv == null:
+		print("[block-breaker] levels: 载入失败")
+	else:
+		print("[block-breaker] levels: %d 关, 第 0 关 %d 块, 第 30 关 %d 块" % [
+			lv.count(),
+			lv.bricks(0).size(),
+			lv.bricks(30).size(),
+		])
 
 
 func _count_files(dir_path: String, ext: String) -> int:

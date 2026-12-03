@@ -26,6 +26,7 @@ import argparse
 import os
 import struct
 import sys
+from collections import Counter
 
 from PIL import Image
 
@@ -72,6 +73,9 @@ def decode(data, key='auto', alpha=True):
 
     if key == 'auto':
         key_val = raw_vals[0]
+    elif key == 'freq':
+        # casing 这类图 (0,0) 落在圆角上，真正的色键是场地那块纯色（出现次数最多）
+        key_val = Counter(raw_vals).most_common(1)[0][0]
     elif key in (None, 'none'):
         key_val = None
     else:
@@ -116,7 +120,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='s3dtex -> PNG')
     ap.add_argument('input', help='.s3dtex 文件 / 目录 / 丁果 .app')
     ap.add_argument('-o', '--output', default='extracted/png')
-    ap.add_argument('--key', default='auto', help="透明色: auto(默认) / none / 0xNNNN")
+    ap.add_argument('--key', default='auto', help="透明色: auto(默认,取(0,0)) / freq(出现最多的颜色) / none / 0xNNNN")
     ap.add_argument('--no-alpha', action='store_true', help='输出不带 alpha 的 RGB')
     ap.add_argument('--scale', type=int, default=1, help='最近邻放大倍数')
     args = ap.parse_args(argv)

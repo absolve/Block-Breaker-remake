@@ -32,6 +32,19 @@
 之后再 `Analysis -> Auto Analyze`（默认选项就行）。这样 jal 目标会被自动识别成函数，
 跳转表也能被接上。
 
+然后跑 `Annotate.java`（第二轮新增），它把已经逐条核过的地址一次性写进数据库：
+
+- 建函数并命名：`app_run`、`DZK_Screen_ctor/Start/Frame/Tick`、`Scene_Update`、
+  `DZK_Screen_onKeyDown/onKeyUp`、`key_id_to_mask`、`Input_UpdateEdges/ClearEdges`、
+  `pad_bit_to_key_id`、10 个 `Scene_stateNN`、音频/绘制/库函数共 30 多个；
+- plate 注释里写清每帧调用链、对象字段偏移、场景状态号映射；
+- 把 `vtable_DZK_Screen`(0x80A37760)、`vtable_s2d_VID_impl`(0x80A377A0)、RTTI 名字、
+  两张跳转表（`0x80A38108` 95 项 / `0x80A3833C` 20 项）标成数据；
+- 删掉 `0x80A379DC` 那个 29,580 字节的假函数（它其实是 vtable + 字符串区）。
+
+脚本可重复跑，最后会打印成功/失败计数。它**只碰核实过的地址**，其余保持 `sub_xxxx`，
+这样数据库里「有名字的」就等于「看明白了的」。
+
 ## 四、命令行批量跑（可选）
 
 ```
@@ -40,8 +53,11 @@ analyzeHeadless.bat C:\ghidra_proj Dingoo ^
   -processor "MIPS:LE:32:default" ^
   -loader BinaryLoader -loader-baseAddr 0x80a00000 ^
   -scriptPath tools\ghidra -postScript DingooSetup.java ^
+  -postScript Annotate.java ^
   -analysisTimeoutPerFile 900
 ```
+
+注意 `-postScript` 是按顺序执行的，`Annotate.java` 要排在 `DingooSetup.java` 后面。
 
 ## 五、已知符号（先手工改名，省一大截时间）
 

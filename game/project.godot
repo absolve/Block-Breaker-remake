@@ -8,11 +8,15 @@ config_version=5
 
 config/name="Block Breaker Remake"
 config/description="原版《Block Breaker》的非商业重制（学习研究用），竖屏 240x320 按 2 倍放大"
-run/main_scene="res://scene/main.tscn"
+run/main_scene="res://scene/title.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0, 0, 0, 1)
+
+[autoload]
+
+Save="*res://script/save.gd"
 
 [display]
 
@@ -26,6 +30,10 @@ window/stretch/mode="viewport"
 2d_physics/layer_2="brick"
 2d_physics/layer_3="wall"
 2d_physics/layer_4="item"
+
+[physics]
+
+common/physics_ticks_per_second=64
 
 [input]
 
