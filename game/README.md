@@ -30,7 +30,7 @@ game/
 ├── assets/            # 从原版 .app 提取的素材（见 assets/README.md）
 │   ├── sprite/        # 51 张 PNG
 │   ├── sound/         # 10 个 WAV
-│   └── data/          # 9 个 .bin 表数据，待解析
+│   └── data/          # 9 个 .bin 表数据，待解析（.bin 本身不入库，见该目录 README）
 ├── scene/
 │   └── main.tscn      # 骨架入口：标题图占位
 └── script/
