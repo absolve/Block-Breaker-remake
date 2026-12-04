@@ -22,7 +22,9 @@ extends Node2D
 signal level_cleared(index: int)
 
 const LEVEL_JSON := "res://assets/data/levels.json"
+const DROP_JSON := "res://assets/data/drops.json"    # b.bin 尾部掉落表（tools/drop_dump.py 导出）
 const SELECT_SCENE := "res://scene/select.tscn"
+const ENDING_SCENE := "res://scene/ending.tscn"   # 全通关结局页（原版没有，属补充）
 const BRICK_TEX := "res://assets/sprite/brick.png"   # 图集：砖块本体在第 0 行，19×10 一格
 const BALL_TEX := "res://assets/sprite/ball.png"     # 6 帧大小动画，第 0 帧 10×10
 const PADDLE_TEX := "res://assets/sprite/racket.png" # 混合图集：挡板条在左上 52×11
@@ -64,7 +66,7 @@ const GRID_ORIGIN := Vector2(6, 32)    # 原版绘制循环：x 从 6 起、y �
 const GRID_COLS := 12                  # +0x374 = 12
 const GRID_ROWS := 20                  # +0x378 = 20（关卡文件 26 行是容量）
 const BOTTOM_Y := 240.0                # ctx->+0x10 = 0xF000 = 240.0
-const PADDLE_HALF := 44.0              # ctx->+0x18 = 关卡参数 {44,52,60}，取第 0 档
+const PADDLE_W := 44.0                 # ctx->+0x18 = 关卡参数 {44,52,60}，**整块挡板的全宽**
 const PADDLE_H := 8.0
 const BALL_R := 5.0                    # ball->+0x18 ≈ 5
 
@@ -77,10 +79,14 @@ const ITEM_TYPES := 14                 # 效果跳转表 0x80A382F0 有 14 项
 const ITEM_SLOTS := 20
 const ITEM_FALL := 2.0 * FRAME_HZ      # 0x80A096F0：+0x950 += 0x200，即 2.0px/帧
 const ITEM_MAX_Y := 313.0              # 0x80A09CD8：y >> 8 >= 0x139 就删槽
-const ITEM_DROP_CHANCE := 0.16         # 原版掉落由关卡脚本触发（见 docs），这里先按概率近似
-# 挡板三档半宽：ctx->+0x34 是档位索引，ctx_update 用 +0xAD8 + i*4 取半宽、
+# 掉落不再是概率：b.bin 尾段有一张按关索引的表，每关列出若干「格 + 4 个候选道具类型」，
+# 钻石砖（3 号）碎时若本格在表里，就从 4 个候选里 rand%4 挑一个生成（见 _drop_types_at）。
+# 挡板三档**全宽**：ctx->+0x34 是档位索引，ctx_update 用 +0xAD8 + i*4 取值、
 # paddle_accel 用同一张表算速度上限。道具 1 升档、道具 11 降档。
-const PADDLE_HALF_STEPS := [44.0, 52.0, 60.0]
+# 关键：这个值是全宽不是半宽 —— 取边界的 sub_80A0D160/0D17C 是 `中心 ± (+0x18)/2`。
+# 中档 52 正好等于 racket.bin 里「左 16 + 中 20 + 右 16」三段的原始总宽。
+const PADDLE_W_STEPS := [44.0, 52.0, 60.0]
+const PADDLE_LEVEL_DEFAULT := 1        # 原版构造函数里 ctx->+0x34 初值就是 1（中档 52）
 const PADDLE_VMAX_STEP := 206.0        # 原版 +0x28 每次 ±0xB86(2950)，6000 对应 420
 const PADDLE_VMAX_MIN := 318.0         # 下限 0x11C6(4550)
 const PADDLE_VMAX_MAX := 626.0         # 上限 0x2166(8550)
@@ -106,13 +112,14 @@ var balls: Array[Ball] = []              # 活着的球；道具 0「多球」�
 var item_tex: Texture2D
 var items: Array = []                    # 20 槽，每槽 null 或 {type, pos}
 var item_layer: Node2D                   # 道具图层（z_index 在砖块之上、球和挡板之下）
-var paddle_level := 0                    # ctx->+0x34 挡板档位（0/1/2）
+var paddle_level := PADDLE_LEVEL_DEFAULT  # ctx->+0x34 挡板档位（0/1/2），原版初值 1
 var paddle_vmax := PADDLE_V_MAX          # ctx->+0x28，道具 12/13 改它
 var ball_speed_mul := 1.0                # 道具 7/8 改球速
 var auto_launch_t := 0.0                 # 道具 2：自动发球倒计时（秒）
 var boost_t := 0.0                       # 道具 4：挡板强化倒计时（秒）
 
 var lv: LevelData
+var drops: Dictionary = {}               # 掉落表全量：{ level_index: { Vector2i(col,row): Array[4] } }
 var brick_tex: Texture2D
 var ball_tex: Texture2D
 var paddle_tex: Texture2D
@@ -123,6 +130,8 @@ var bg_texes: Array[Texture2D] = []
 var level_index := 0
 var bricks := {}                # Vector2i -> 类型（只管计数和取格心）
 var brick_nodes := {}           # Vector2i -> Brick
+var _layer2 := {}               # Vector2i -> 下层类型（原版 +0xCA0 那张表），金砖碎后逐列浮上来
+var _reveal_step := 0           # 原版 +0xAF8：浮现进度，0=没在浮现，1..7=当前往哪两列搬
 var brick_rects: Array[Rect2] = []   # 类型 → 图集矩形（brick.bin 的 68 组，前 12 组是砖块本体）
 var _fx_frames: Array = []      # 组号 → {rect, off}（碎裂爆炸帧，组 12 起）
 var _fx_anims: Array = []       # 变体号 → 组号序列（brick.bin 末尾那 6 套）
@@ -133,6 +142,10 @@ var fail_steps: Array = []          # [{group, frames}]（failed.bin 的 11 步�
 var win_hero := -1                  # 收尾定格用的组号
 var fail_hero := -1
 var overlay: Node2D                 # 结算图层，z_index 最高，盖住砖块/球/挡板
+var pause_layer: Node2D             # 暂停图层，比 overlay 还高一层
+var pause_cursor := 0
+var cdwz_tex: Texture2D
+var arrow_tex: Texture2D
 var fx: BrickFx
 var bricks_total := 0
 
@@ -140,6 +153,9 @@ var bricks_total := 0
 var state := "play"
 var _result_t := 0.0
 var _result_step := 0               # 原版 +0x174：当前第几步（每帧推进一格）
+var _result_tick := 0               # 步间节流计数（见 RESULT_STEP_TICKS）
+var _result_anim := false           # --resultanim：截结算动画中间帧用，不跳到定格
+var _result_sel := 0                # 原版 +0x1508（过关）/ +0x184（失败）：结算页选中项 0/1
 
 var paddle_x := SCREEN.x * 0.5  # 挡板中心（原版 ctx->+0x0C）
 var paddle_vx := 0.0
@@ -156,20 +172,46 @@ var _want_clear := false        # --clear：调试用，开局砸空本关
 var _want_item := -1            # --item=N：调试用，开局在随手几格上生成道具
 var _show_items := false        # --items：调试用，14 种道具并排铺开
 var _freeze_items := false      # --items 时道具不下落，方便截图核对切分
+var _drop_test := false         # --droptest：核对掉落表落点
+var _blast_queue: Array[Vector2i] = []   # 0 号机关砖的引爆队列（原版 +0x10F0，12 字节/条）
+var _blast_test_flag := false   # --blasttest
+var _reveal_test_flag := false  # --revealtest
+var _sfx_test_flag := false     # --sfxtest
+var _result_test_flag := false  # --resulttest
+var _no_save := false           # 调试测试时禁用写档，免得把进度/最高分写脏
 
-# --- 音效：原版 0x80A0D838(music, &snd, loop, 7) 有 7 个声道，这里每个音色开 6 个播放器轮转 ---
+# --- 音效 ---
+# 原版把 10 个 .war 挂在 `+0x08 + id*16`，id 0..9 依次是
+# title(0) win(1) die(2) lose(3) hit_strong(4) hit_normal(5) hit_wall(6)
+# hit_racket(7) item(8) fire(9)，全部走 `sub_80A0D838(mgr, 音效对象, 声道, 7, loop)`，
+# 音量固定 7、音效 loop=0。声道池是 1..7，先找空闲的（`sub_80A0D9C8` 返回 0 表示可用）。
+#
+# 事件 → id 的对应全从反汇编读出（括号里是设 `$a1` 的地址）：
+#   发射       9 fire        0x80A0CB5C
+#   撞墙       6 hit_wall    0x80A2F780
+#   撞板       7 hit_racket  0x80A2F960
+#   1 号砖碎   5 hit_normal  0x80A08BB8
+#   2 号砖碎   4 hit_strong  0x80A08BB0（延迟槽 0x80A08954 后进 0x80A08BB0）
+#   砖没碎     6 hit_wall    0x80A08A70（绿砖只裂 / 钢板挨一下）
+#   撞铁半边   6 hit_wall    0x80A08A70
+#   钢板碎     6 hit_wall    0x80A08B90 → 0x80A08A70
+#   吃道具     8 item        0x80A09764
+#   球掉落     2 die         0x80A06204（0xa98 = 0 时）
+#   过关       1 win         0x80A05BFC
+#   没命       3 lose        0x80A061A4 / 0x80A09AC8
 const SFX := {
 	"fire": "res://assets/sound/fire.wav",
 	"wall": "res://assets/sound/hit_wall.wav",
 	"racket": "res://assets/sound/hit_racket.wav",
 	"brick": "res://assets/sound/hit_normal.wav",
-	"crack": "res://assets/sound/hit_strong.wav",
+	"strong": "res://assets/sound/hit_strong.wav",
 	"item": "res://assets/sound/item.wav",
 	"die": "res://assets/sound/die.wav",
 	"win": "res://assets/sound/win.wav",
 	"lose": "res://assets/sound/lose.wav",
 }
-const SFX_VOICES := 6
+const SFX_VOICES := 7              # 原版声道池就是 1..7 共七个
+const SFX_VOLUME_DB := -6.0
 
 var _sfx := {}                  # 音色 -> Array[AudioStreamPlayer]
 var _sfx_next := {}             # 音色 -> 下一个要用的播放器下标
@@ -177,13 +219,60 @@ var _sfx_next := {}             # 音色 -> 下一个要用的播放器下标
 # --- 得分与耐久（原版 brick_hit 0x80A084B4 的 12 项跳转表） ---
 # 2 → 10 → 11 → 碎：前两下只是「裂」，第三下才碎且 +30；1 号绿砖一下碎 +10。
 const CRACK_NEXT := {2: 10, 10: 11}
-const SCORE_OF_TYPE := {1: 10, 2: 30, 11: 30}
+# 分值：brick_hit 各分支里的 score += 立即数（0x80A086BC / 0x80A08B48 / 0x80A08D48）。
+# 3 号钻石、5 号金砖、0 号机关砖都不加分，所以查不到就返回 0。
+const SCORE_OF_TYPE := {1: 10, 2: 30, 11: 30, 4: 50, 6: 70, 7: 70, 8: 70, 9: 70}
+const BRICK4_HP := 24          # 0x80A08AD4：slti $v0, $v0, 0x18，累加到 24 才碎
+const BRICK4_DROP := 4         # 0x80A08A3C：快球一次加 2 点，`s4` 还额外 +4
+const FAST_BALL := BALL_VY     # 0x80A08A34：球速 >= 0xA00（10.0 × 8）算快球
 
 # 碎裂动画变体：brick_hit 里 8 个 sub_80A093FC 调用点传的 a1 值（指令级核对过）。
 # 0=蓝色碎屑 1=绿色碎屑 2=橙色火球 3=六帧大火球+圆环 4=四帧火球 5=挡板阵亡（不在砖块里用）
 const FX_VARIANT := {0: 0, 1: 0, 2: 4, 3: 2, 4: 4, 5: 0, 6: 3, 7: 3, 8: 3, 9: 3, 10: 4, 11: 1}
 const FX_FALLBACK := 0
-const RESULT_HOLD := 0.45       # 结算动画放完后多久才接受按键（原版是任意键，这里给点缓冲）
+# 0 号机关砖是「炸弹砖」：球撞上去只登记（sub_80A08ECC），不当场碎也不加分；
+# 触发队列 sub_80A08FC0 每帧处理一条 —— 先按半径 1 把 3×3 内「非空、非钢板」的砖
+# 全登记进来（链式），再清掉这一格、+20 分（+0xCC += 0x14）、播变体 3 的大火球。
+const BLAST_SCORE := 20
+const BLAST_VARIANT := 3
+const BLAST_RADIUS := 1
+const RESULT_HOLD := 0.75       # 结算动画放完后多久才接受按键（原版是任意键，这里给点缓冲）
+# 原版步表每步 1 帧（64Hz 下 10 步只有 0.16 秒），礼花出现在组 3/4/5 里，肉眼基本抓不到。
+# 这里每步停 3 个物理帧，总长约 0.47 秒，能看清「WIN 由小长大 + 礼花炸开」再进菜单。
+const RESULT_STEP_TICKS := 3
+# 结算页两个选项（原版 sub_80A0718C 过关 / sub_80A07440 失败，都是二选一）：
+#   过关 0 → sub_80A0773C：+0x380 += 1 载入下一关（最后一关则存档回菜单）
+#   过关 1 → 刷新 +0x1E4[关] 最高分 → 状态 14（回菜单）
+#   失败 0 → sub_80A07718：+0x390 = 5 命回满 → sub_80A04A8C 重载本关
+#   失败 1 → 同上，存档回菜单
+# 选中项 y = 119 + 27*sel（反汇编里是 *27 + 0x77），光标固定在 x=45。
+const RESULT_ROW_Y := 119.0
+const RESULT_ROW_STEP := 27.0
+const RESULT_CURSOR_X := 45.0
+# 两行选项文字来自 cdwz.png（126×120，8 行 × 15px，每行相对 126 宽居中）：
+#   行 0 START / 1 LEVEL / 2 NEXT STAGE / 3 HELP / 4 CONTINUE GAME / 5 RESTART / 6 QUIT / 7 SOUND ON OFF
+# 和反汇编里 sub_80A0BE5C 传的源行 y 完全对得上：
+#   过关 → y=30（NEXT STAGE）+ y=90（QUIT）；失败 → y=75（RESTART）+ y=90（QUIT）
+const CDWZ_ROW_H := 15.0
+const MENU_ROW_NEXT := 2
+const MENU_ROW_RESTART := 5
+const MENU_ROW_QUIT := 6
+const RESULT_TEXT_W := 126.0
+
+# --- 暂停页（原版菜单，`bzwz.png` 里写的 "Open Menu — Play Key"）---
+# 三项直接复用 cdwz 第 4/5/6 行：CONTINUE GAME / RESTART / QUIT，
+# 那三行在主菜单里没用上，正是留给这里的。
+const CDWZ_TEX := "res://assets/sprite/cdwz.png"
+const ARROW_TEX := "res://assets/sprite/jiantou.png"
+const PAUSE_ITEMS := [
+	{"row": 4, "hint": "继续游戏"},
+	{"row": 5, "hint": "重打本关，当前分数保留"},
+	{"row": 6, "hint": "放弃本关，回选关"},
+]
+const PAUSE_X := 57.0           # (240 - 126) / 2
+const PAUSE_W := 126.0
+const PAUSE_Y0 := 128.0
+const PAUSE_DY := 30.0
 
 var score := 0
 var cleared_count := 0          # 原版 +0x390：累计通关数，结算页最大的那个数字
@@ -194,10 +283,18 @@ func _ready() -> void:
 	overlay.z_index = 20                # 砖块 0、特效 5，结算要盖在最上面
 	add_child(overlay)
 	overlay.draw.connect(_draw_result)
+	cdwz_tex = load(CDWZ_TEX) as Texture2D
+	arrow_tex = load(ARROW_TEX) as Texture2D
+	pause_layer = Node2D.new()
+	pause_layer.z_index = 30            # 比结算页还高：结算页里开不出暂停，但保险
+	pause_layer.visible = false
+	add_child(pause_layer)
+	pause_layer.draw.connect(_draw_pause)
 	lv = LevelData.load_file(LEVEL_JSON)
 	if lv == null:
 		push_error("game.gd: 关卡表载入失败")
 		return
+	_load_drops()
 	brick_tex = load(BRICK_TEX) as Texture2D
 	ball_tex = load(BALL_TEX) as Texture2D
 	paddle_tex = load(PADDLE_TEX) as Texture2D
@@ -231,6 +328,10 @@ func _ready() -> void:
 	var auto := false
 	var crack := false
 	var fx_demo := false
+	var hit_test := false
+	var want_pause := false
+	var pause_test := false
+	var want_skin := -1
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--level="):
 			_load_level(int(arg.split("=")[1]))
@@ -249,12 +350,53 @@ func _ready() -> void:
 			_break_at = Vector2i(int(cr[0]), int(cr[1]))
 		elif arg.begins_with("--result="):  # 调试：直接进结算 --result=win / --result=fail
 			_want_result = arg.split("=")[1]
+		elif arg.begins_with("--resultanim="):  # 调试：进结算但保留动画，用来截中间帧
+			_want_result = arg.split("=")[1]
+			_result_anim = true
 		elif arg == "--clear":      # 调试：砸空本关，走真实的过关路径
 			_want_clear = true
 		elif arg.begins_with("--item="):    # 调试：指定道具编号，开局摆几颗
 			_want_item = int(arg.split("=")[1])
 		elif arg == "--items":      # 调试：14 种道具一屏铺开
 			_show_items = true
+		elif arg == "--hittest":    # 调试：逐类型 × 逐方位打一遍，核对耐久和半砖半铁
+			hit_test = true
+		elif arg == "--pause":      # 调试：开局直接进暂停页（截图用）
+			want_pause = true
+		elif arg == "--pausetest":  # 调试：验证暂停停住 + CONTINUE / RESTART
+			pause_test = true
+		elif arg == "--droptest":   # 调试：核对掉落表落点
+			_drop_test = true
+		elif arg == "--blasttest":  # 调试：把所有 0 号砖引爆一遍，核对连锁范围
+			_blast_test_flag = true
+		elif arg == "--revealtest": # 调试：碎掉 5 号金砖，看下层逐列浮现对不对
+			_reveal_test_flag = true
+		elif arg == "--sfxtest":    # 调试：核对音效资源与「事件 → 音效」映射
+			_sfx_test_flag = true
+		elif arg == "--resulttest": # 调试：验证结算页二选一的四条出口
+			_result_test_flag = true
+		elif arg.begins_with("--padlevel="):  # 调试：直接指定挡板档位 0/1/2（截图对比宽度用）
+			_set_paddle_level(int(arg.split("=")[1]))
+		elif arg.begins_with("--skin="):      # 调试：直接给所有球套皮肤 0 紫 / 1 绿（变宽球），截图对比用
+			want_skin = int(arg.split("=")[1])
+	# 任何调试分支都会走真实的过关/失败流程，顺手把写档关掉，
+	# 否则每跑一次 --auto --clear 就把存档进度往前推一关。
+	for a2 in OS.get_cmdline_user_args():
+		if a2.begins_with("--auto") or a2.begins_with("--clear") \
+				or a2.begins_with("--result") or a2.begins_with("--break="):
+			_no_save = true
+	if hit_test:
+		_hit_test()
+	if _drop_test:
+		_drop_test_run()
+	if _blast_test_flag:
+		_blast_test()
+	if _reveal_test_flag:
+		_reveal_test()
+	if _sfx_test_flag:
+		_sfx_test()
+	if _result_test_flag:
+		_result_test()
 	if crack:
 		_crack_demo()
 	if fx_demo:
@@ -267,19 +409,75 @@ func _ready() -> void:
 		_items_demo()
 	if _want_item >= 0:
 		_item_demo(_want_item)
+	if want_skin == 1:                       # 变宽球：原版写 +0x38=1，画 ball.png 第 1 格（绿）
+		_set_ball_shape(10.0, 5.0, 1)
+	elif want_skin == 0:                     # 普通球：+0x38=0，第 0 格（紫）
+		_set_ball_shape(5.0, 5.0, 0)
+	if want_pause:
+		_open_pause()
 	if _want_result != "":
 		_enter_result(_want_result)
-		# 截图要看到「动画放完、单词停在最后一帧」的样子
-		if _shot_path != "":
+		# 截图默认跳到「动画放完、单词停在最后一帧」的样子；--resultanim 则保留动画，
+		# 用 --shotframe 停在中间某一步（看 WIN 长大、礼花炸开用）。
+		if _shot_path != "" and not _result_anim:
 			_result_t = 1.0
 			_result_step = maxi(0, _result_steps().size() - 2)
 		if overlay != null:
 			overlay.queue_redraw()
 
-	print("[game] level=%d bricks=%d  paddle_half=%.0f  ball_vy=%.0f"
-		% [level_index, bricks_total, PADDLE_HALF, BALL_VY])
+	print("[game] level=%d bricks=%d  paddle_w=%.0f(档%d)  ball_vy=%.0f"
+		% [level_index, bricks_total, _paddle_w(), paddle_level, BALL_VY])
+	if pause_test:
+		_pause_test()
 	if auto:
 		_autotest()
+
+
+## 调试用（--hittest）：造一颗假球，把 1/3/4/5/6/7/8/9 号砖逐方位各打一次，
+## 打印「碎 / 没碎」，用来核对 4 号钢板的 24 点耐久和 6–9 号的半砖半铁。
+## 球放在格中心左上/右上/左下/右下 20px 处，逼 _hit_side 算出 0..3 四个象限。
+func _hit_test() -> void:
+	var names := {1: "黄砖", 3: "钻石", 4: "钢板", 5: "金砖",
+		6: "上砖下铁", 7: "上铁下砖", 8: "左砖右铁", 9: "左铁右砖"}
+	var ball := Ball.new()
+	ball.half_w = 5.0
+	ball.half_h = 5.0
+	ball.vel = Vector2(FAST_BALL, 0.0)          # 快球
+	for t in [1, 3, 4, 5, 6, 7, 8, 9]:
+		var marks: Array[String] = []
+		for side in 4:
+			var b := Brick.new()
+			b.cell = Vector2i(1, 1)
+			b.type = t
+			b.collision_layer = Brick.LAYER_BRICK
+			var c := _cell_rect(b.cell).get_center()
+			var ox := -20.0 if (side & 1) == 0 else 20.0    # 球在左 / 右
+			var oy := -20.0 if side < 2 else 20.0           # 球在上 / 下
+			ball.position = c + Vector2(ox, oy)
+			_hit_brick(b, ball)
+			marks.append("碎" if b.collision_layer == 0 else "没")
+			b.free()
+		print("[hit] type %d %s 左上=%s 右上=%s 左下=%s 右下=%s"
+			% [t, names[t], marks[0], marks[1], marks[2], marks[3]])
+
+	# 4 号钢板：慢球一下一下磨，看是不是第 24 下才碎
+	var slow := Ball.new()
+	slow.half_w = 5.0
+	slow.half_h = 5.0
+	slow.vel = Vector2(FAST_BALL * 0.5, 0.0)
+	var plate := Brick.new()
+	plate.cell = Vector2i(1, 1)
+	plate.type = 4
+	plate.collision_layer = Brick.LAYER_BRICK
+	slow.position = _cell_rect(plate.cell).get_center()
+	var broke_at := -1
+	for i in 40:
+		_hit_brick(plate, slow)
+		if plate.collision_layer == 0:
+			broke_at = i + 1
+			break
+	print("[hit] type 4 慢球第 %d 下碎（阈值 %d）" % [broke_at, BRICK4_HP])
+	get_tree().quit()
 
 
 ## 调试用（`--demo`）：敲裂 3 块类型 2 的砖（2 → 10 → 11），再打碎 3 块，看裂纹贴图和分数。
@@ -297,14 +495,86 @@ func _crack_demo() -> void:
 		elif b.type == 1 and broken < 3:
 			_hit_brick(b)
 			broken += 1
+	# 最后再用一颗快球把「11 号裂纹砖」打碎：这条路径播 hit_strong（原版 4 号音），
+	# 慢球永远走不到，得单独验一次。
+	for c in brick_nodes.keys():
+		var b2: Brick = brick_nodes[c]
+		if b2.type != 11:
+			continue
+		var fast := Ball.new()
+		fast.half_w = 5.0
+		fast.half_h = 5.0
+		fast.vel = Vector2(FAST_BALL, 0.0)
+		fast.position = _cell_rect(b2.cell).get_center() + Vector2(1.0, 1.0)
+		_hit_brick(b2, fast)
+		print("[crack] 快球打碎 11 号裂纹砖（应播 strong / hit_strong）")
+		break
 
 
-## 调试用（`--clear`）：把本关所有砖块砸掉（绿砖要三下），走真实的过关路径。
+## 调试用（`--clear`）：把本关所有砖块砸掉，走真实的过关路径。
+## 直接调 _break_brick，绕开耐久/方位判定，否则钢板砖和半砖半铁根本清不完。
 func _clear_demo() -> void:
-	for pass_i in 4:
-		for c in brick_nodes.keys().duplicate():
-			if brick_nodes.has(c):
-				_hit_brick(brick_nodes[c] as Brick)
+	_layer2.clear()                      # 下层也算剩余砖块，不清掉永远过不了关
+	for c in brick_nodes.keys().duplicate():
+		if brick_nodes.has(c):
+			_break_brick(brick_nodes[c] as Brick)
+
+
+## 调试用（`--droptest`）：把掉落表逐关摊开，核对落点是不是都在 3 号钻石砖 /
+## 0 号机关砖上。原表里有少量越界和空格残留（载入时已丢弃），所以「其它」不为 0。
+func _drop_test_run() -> void:
+	var per: Array = []
+	var total := 0
+	var hit := 0
+	var other := 0
+	var miss := 0
+	for i in lv.count():
+		var m: Dictionary = drops.get(i, {})
+		per.append(m.size())
+		var types := {}
+		for b in lv.bricks(i):
+			types[b["cell"]] = b["type"]
+		for cell in m:
+			total += 1
+			var t: int = types.get(cell, -1)
+			if t == 3 or t == 0:
+				hit += 1
+			elif t < 0:
+				miss += 1
+			else:
+				other += 1
+	print("[droptest] 每关点数 %s" % [per])
+	print("[droptest] 合计 %d 点：0/3 号砖 %d、别的砖型 %d、空格 %d" % [total, hit, other, miss])
+	print("[droptest] 第 0 关表 %s" % [drops.get(0, {})])
+	print("[droptest] 第 0 关实测掉落 %d" % _count_test_drops(0))
+	# 真砸一遍：本关所有挂表的钻石砖，看道具槽涨没涨
+	var before := 0
+	for i in ITEM_SLOTS:
+		if items[i] != null:
+			before += 1
+	var smashed := 0
+	for c in brick_nodes.keys().duplicate():
+		var t: int = bricks.get(c, -1)
+		if t == 3 and drops.get(level_index, {}).has(c):
+			_hit_brick(brick_nodes[c] as Brick)
+			smashed += 1
+	var after := 0
+	for i in ITEM_SLOTS:
+		if items[i] != null:
+			after += 1
+	print("[droptest] 砸掉本关 %d 个挂钩钻石砖：道具槽 %d -> %d" % [smashed, before, after])
+
+
+## 数一数第 i 关里「钻石/机关砖且表里有条目」的格数，等于该关理论上会掉几次。
+func _count_test_drops(i: int) -> int:
+	var m: Dictionary = drops.get(i, {})
+	var n := 0
+	for b in lv.bricks(i):
+		var c: Vector2i = b["cell"]
+		var t: int = b["type"]
+		if (t == 3 or t == 0) and m.has(c):
+			n += 1
+	return n
 
 
 ## 调试用（`--fx`）：把 6 套碎裂序列并排各播一次，用于核对矩形和落点。
@@ -325,7 +595,7 @@ func _build_sfx() -> void:
 		for i in SFX_VOICES:
 			var p := AudioStreamPlayer.new()
 			p.stream = stream
-			p.volume_db = -6.0
+			p.volume_db = SFX_VOLUME_DB
 			add_child(p)
 			voices.append(p)
 		_sfx[key] = voices
@@ -333,13 +603,20 @@ func _build_sfx() -> void:
 
 
 func _play(key: String) -> void:
+	# 原版 +0xC5 音效开关：关掉之后所有声道都不出声
+	if Save != null and not Save.sound_on:
+		print_verbose("[sfx] %s（静音）" % key)
+		return
 	var voices: Array = _sfx.get(key, [])
 	if voices.is_empty():
 		return
 	var i: int = _sfx_next.get(key, 0)
 	_sfx_next[key] = (i + 1) % voices.size()
 	var p: AudioStreamPlayer = voices[i]
+	# 音量滑条（补充功能）：在原版固定的 -6 dB 上叠加存档里的增益
+	p.volume_db = SFX_VOLUME_DB + (Save.vol_db() if Save != null else 0.0)
 	p.play()
+	print_verbose("[sfx] %s → 声道 %d/%d" % [key, i + 1, voices.size()])
 
 
 ## 自动打一局，用来在没有窗口的情况下验证物理不会炸（不参与正式运行）。
@@ -347,12 +624,12 @@ func _play(key: String) -> void:
 func _autotest() -> void:
 	_launch()
 	var frames := 0
-	while frames < 3000 and not bricks.is_empty():
+	while frames < 3000 and _remaining() > 0:
 		await get_tree().physics_frame
 		frames += 1
 		if frames % 600 == 0:
 			print("[game] autotest tick=%d 球数=%d 剩余=%d attached=%s 命=%d"
-				% [frames, balls.size(), bricks.size(), ball_attached, lives])
+				% [frames, balls.size(), _remaining(), ball_attached, lives])
 		if ball_attached:          # 掉底重来后自动再发射
 			_launch()
 	var bp := Vector2.ZERO
@@ -361,32 +638,207 @@ func _autotest() -> void:
 		bp = ball.position
 		bv = ball.vel
 	print("[game] autotest: %.1fs 剩余砖块=%d 球=(%.1f,%.1f) 速度=(%.1f,%.1f) 命=%d 分=%d 球数=%d"
-		% [frames / FRAME_HZ, bricks.size(), bp.x, bp.y, bv.x, bv.y, lives, score, balls.size()])
+		% [frames / FRAME_HZ, _remaining(), bp.x, bp.y, bv.x, bv.y, lives, score, balls.size()])
 	# 结算联调：停在结算态时等 1 秒再推进，确认「过关进下一关 / 失败回第 1 关」这条路是通的
 	if state != "play":
 		var before := state
 		for i in int(FRAME_HZ):
 			await get_tree().physics_frame
+		# 最后一关过关会切到结局页，本节点随即释放，之后连 get_tree() 都是 null
+		if before == "win" and level_index + 1 >= lv.count():
+			print("[game] autotest: 第 %d 关（最后一关）通过，切结局页" % (level_index + 1))
+			_result_continue()
+			return
 		_result_continue()
 		print("[game] autotest: 结算 %s → state=%s 关=%d 命=%d 分=%d 砖块=%d"
-			% [before, state, level_index + 1, lives, score, bricks.size()])
+			% [before, state, level_index + 1, lives, score, _remaining()])
+	get_tree().quit()
+
+
+## 调试用（--pausetest）：验证暂停真的停住、CONTINUE / RESTART 两条路都对。
+## 球是 CharacterBody2D 但没有自己的 _physics_process，全靠 _update_balls 推，
+## 所以 state == "pause" 时球应该原地不动 —— 这里就是量这个位移。
+func _pause_test() -> void:
+	_launch()
+	for i in 200:
+		await get_tree().physics_frame
+		if ball != null and not ball_attached:
+			break
+	var p0: Vector2 = ball.position if ball != null else Vector2.ZERO
+	_open_pause()
+	for i in 90:
+		await get_tree().physics_frame
+	var p1: Vector2 = ball.position if ball != null else Vector2.ZERO
+	print("[pause] 暂停 90 帧球位移 %.3f（应为 0.000）state=%s" % [p0.distance_to(p1), state])
+
+	pause_cursor = 0                    # CONTINUE GAME
+	_pause_confirm()
+	print("[pause] CONTINUE → state=%s" % state)
+	for i in 90:
+		await get_tree().physics_frame
+	var p2: Vector2 = ball.position if ball != null else Vector2.ZERO
+	print("[pause] 继续后 90 帧球位移 %.3f（应 > 0）" % p1.distance_to(p2))
+
+	var keys: Array = brick_nodes.keys()
+	var guard := 0
+	for k in keys:                      # 先砸掉两块，RESTART 之后应该回满
+		if guard >= 2:
+			break
+		if bricks.get(k, 0) != 4:
+			_hit_brick(brick_nodes[k] as Brick)
+			guard += 1
+	var before := _remaining()
+	var score_before := score
+	pause_cursor = 1                    # RESTART
+	_pause_confirm()
+	print("[pause] RESTART 剩余 %d → %d（应回满 %d）分数 %d → %d（应保留）paddle_level=%d"
+		% [before, _remaining(), bricks_total, score_before, score, paddle_level])
 	get_tree().quit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if state == "pause":
+		get_viewport().set_input_as_handled()
+		if event.is_action_pressed("pause"):
+			_close_pause()
+		elif event.is_action_pressed("ui_up"):
+			pause_cursor = wrapi(pause_cursor - 1, 0, PAUSE_ITEMS.size())
+			pause_layer.queue_redraw()
+		elif event.is_action_pressed("ui_down"):
+			pause_cursor = wrapi(pause_cursor + 1, 0, PAUSE_ITEMS.size())
+			pause_layer.queue_redraw()
+		elif event.is_action_pressed("launch") or event.is_action_pressed("ui_accept"):
+			_pause_confirm()
+		return
 	if state != "play":                 # 结算页里 Esc 也当「继续」，别把玩家推回主菜单
 		return
 	if event.is_action_pressed("pause"):
-		get_tree().change_scene_to_file(SELECT_SCENE)
+		get_viewport().set_input_as_handled()
+		_open_pause()
+
+
+## 暂停：只改状态、不碰物理 —— `_physics_process` 在 `state == "pause"` 时直接返回，
+## 球和道具全部停在原地（原版是 Play Key 开菜单，`bzwz.png` 里写着 "Open Menu — Play Key"）。
+func _open_pause() -> void:
+	state = "pause"
+	pause_cursor = 0
+	pause_layer.visible = true
+	pause_layer.queue_redraw()
+
+
+func _close_pause() -> void:
+	state = "play"
+	pause_layer.visible = false
+	queue_redraw()
+
+
+func _pause_confirm() -> void:
+	match pause_cursor:
+		0:                              # CONTINUE GAME
+			_close_pause()
+		1:                              # RESTART：本关从头来，分数不扣
+			_close_pause()
+			_restart_level(false)
+		2:                              # QUIT：回选关
+			pause_layer.visible = false
+			_go_select()
+
+
+## 重打本关：挡板档位、球速倍率、强化计时这些道具状态全部归零，
+## 只保留累计分数（原版 RESTART 走的是重新装载关卡那条路）。
+func _restart_level(clear_score := true) -> void:
+	paddle_level = PADDLE_LEVEL_DEFAULT
+	paddle_vmax = PADDLE_V_MAX
+	ball_speed_mul = 1.0
+	boost_t = 0.0
+	auto_launch_t = 0.0
+	lives = 5
+	if clear_score:
+		# 原版失败重试 +0xCC 清零（sub_80A07718 → sub_80A04A8C 重载本关）；
+		# 暂停页的 RESTART 是玩家自己重来，分数照留。
+		score = 0
+	_apply_paddle_width()
+	_load_level(level_index)
+	queue_redraw()
+
+
+func _draw_paddle() -> void:
+	# 挡板：原版图集里只有 52×11 一根条（两端银灰卡箍各 16 + 中间纯紫 20），
+	# 三档**全宽** 44/52/60 —— 中档正好是原始 52，其余靠中段拉伸补足（12 / 20 / 28 px）。
+	var half := _paddle_half()
+	var top := BOTTOM_Y - 5.5
+	var left := paddle_x - half
+	if paddle_tex != null:
+		var mid_w := half * 2.0 - PADDLE_CAP_W * 2.0
+		draw_texture_rect_region(paddle_tex, Rect2(left, top, PADDLE_CAP_W, 11.0), PADDLE_SRC_L)
+		draw_texture_rect_region(paddle_tex, Rect2(left + PADDLE_CAP_W, top, mid_w, 11.0), PADDLE_SRC_M)
+		draw_texture_rect_region(paddle_tex,
+			Rect2(left + PADDLE_CAP_W + mid_w, top, PADDLE_CAP_W, 11.0), PADDLE_SRC_R)
+	else:
+		var pad := Rect2(paddle_x - half, BOTTOM_Y - PADDLE_H * 0.5, half * 2.0, PADDLE_H)
+		draw_rect(pad, Color("c7d2fe"))
+		draw_rect(pad, Color("4c1d95"), false, 1.0)
+	# 道具 4：原版置 ctx->+0x00 bit3 让挡板换个样子，这里用一层淡光表示还在生效
+	if boost_t > 0.0:
+		var a := 0.18 + 0.16 * absf(sin(boost_t * 12.0))
+		draw_rect(Rect2(left, top, half * 2.0, 11.0), Color(0.5, 1.0, 0.7, a))
+
+
+func _draw_pause() -> void:
+	if pause_layer == null or state != "pause":
+		return
+	pause_layer.draw_rect(Rect2(Vector2.ZERO, SCREEN), Color(0, 0, 0, 0.74))
+	var box := Rect2(PAUSE_X - 16, PAUSE_Y0 - 30, PAUSE_W + 32, PAUSE_DY * PAUSE_ITEMS.size() + 22)
+	pause_layer.draw_rect(box, Color(0.08, 0.08, 0.13, 0.95))
+	pause_layer.draw_rect(box, Color(0.55, 0.62, 0.9, 0.85), false, 1.0)
+
+	var font := UI.font()
+	var title := "PAUSE"
+	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	pause_layer.draw_string(font, Vector2((SCREEN.x - tw) * 0.5, PAUSE_Y0 - 10), title,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.85, 0.9, 1.0, 0.95))
+
+	for i in PAUSE_ITEMS.size():
+		var y := PAUSE_Y0 + PAUSE_DY * i
+		var dim := 1.0 if i == pause_cursor else 0.5
+		var col := Color(dim, dim, dim, 1)
+		if i == pause_cursor:
+			pause_layer.draw_rect(Rect2(PAUSE_X - 8, y - 4, PAUSE_W + 16, 21),
+				Color(1, 1, 1, 0.10))
+			pause_layer.draw_rect(Rect2(PAUSE_X - 8, y - 4, PAUSE_W + 16, 21),
+				Color(1, 0.85, 0.4, 0.9), false, 1.0)
+		var row: int = PAUSE_ITEMS[i]["row"]
+		if cdwz_tex != null:
+			pause_layer.draw_texture_rect_region(cdwz_tex,
+				Rect2(PAUSE_X, y, PAUSE_W, 13), Rect2(0, 15 * row + 1, PAUSE_W, 13), col)
+		if i == pause_cursor and arrow_tex != null:
+			pause_layer.draw_texture_rect(arrow_tex, Rect2(PAUSE_X - 30, y - 2, 16, 18), false)
+			pause_layer.draw_texture_rect(arrow_tex, Rect2(PAUSE_X + PAUSE_W + 14, y - 2, -16, 18), false)
+
+	var hint: String = PAUSE_ITEMS[pause_cursor]["hint"]
+	var hint_y := box.position.y + box.size.y + 15
+	pause_layer.draw_rect(Rect2(0, hint_y - 11, SCREEN.x, 17), Color(0, 0, 0, 0.62))
+	var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+	pause_layer.draw_string(font, Vector2((SCREEN.x - hw) * 0.5, hint_y),
+		hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.88, 1.0, 0.95))
 
 
 func _physics_process(delta: float) -> void:
+	if state == "pause":                # 暂停：什么都不推进，只留截图钩子
+		_shot_tick()
+		return
 	if state != "play":
 		_result_t += delta
 		# 原版：+0x17C 每帧 +1，数满该步帧数就换下一步（步表全是 1 帧）
 		_advance_result_step()
-		if _result_done() and _result_t > RESULT_HOLD and Input.is_action_just_pressed("launch"):
-			_result_continue()
+		if _result_done() and _result_t > RESULT_HOLD:
+			# 原版按键：bit0|bit2（左/上）→ 选中 -1 夹 0；bit1|bit3（右/下）→ +1 夹 1
+			if Input.is_action_just_pressed("ui_up") or Input.is_action_just_pressed("ui_left"):
+				_result_sel = maxi(_result_sel - 1, 0)
+			if Input.is_action_just_pressed("ui_down") or Input.is_action_just_pressed("ui_right"):
+				_result_sel = mini(_result_sel + 1, 1)
+			if Input.is_action_just_pressed("launch"):
+				_result_continue()
 		if overlay != null:
 			overlay.queue_redraw()
 		_shot_tick()
@@ -396,6 +848,8 @@ func _physics_process(delta: float) -> void:
 	_update_timers(delta)
 	_update_items(delta)
 	_update_balls(delta)
+	_step_blast()                       # 机关砖引爆队列：每帧一条，和原版同节奏
+	_step_reveal()                      # 金砖碎后的下层浮现：每帧两列（原版主循环里无条件调）
 	if Input.is_action_just_pressed("launch"):
 		_launch()
 	queue_redraw()
@@ -437,9 +891,14 @@ func _update_paddle(delta: float) -> void:
 	paddle.position.x = paddle_x       # AnimatableBody2D 自己不会动，位置由我们写
 
 
-## 当前挡板半宽（ctx->+0x18）。
+## 当前挡板**全宽**（ctx->+0x18，原版反弹公式的分母就是它）。
+func _paddle_w() -> float:
+	return float(PADDLE_W_STEPS[clampi(paddle_level, 0, PADDLE_W_STEPS.size() - 1)])
+
+
+## 当前挡板半宽（= 全宽 / 2，取边界和绘制用）。
 func _paddle_half() -> float:
-	return float(PADDLE_HALF_STEPS[clampi(paddle_level, 0, PADDLE_HALF_STEPS.size() - 1)])
+	return _paddle_w() * 0.5
 
 
 ## 档位变了就同步碰撞形状，否则宽挡板只有贴图变宽、判定还是老宽度。
@@ -454,17 +913,17 @@ func _apply_paddle_width() -> void:
 	paddle.position.x = paddle_x
 
 
-## 发射：vx = (球x − 挡板x) × vy × 2 / 半宽（原版 launch_ball 0x80A0C490）。
-## 多球时每颗贴在挡板上的球都按自己的偏移发出去。
+## 发射：vx = (球x − 挡板x) × vy × 2 / **全宽**（原版 launch_ball 0x80A06044 分母是 +0x18）。
+## 多球时每颗贴在挡板上的球都按自己的偏移发出去。边缘发射正好 45°。
 func _launch() -> void:
-	var half := _paddle_half()
+	var w := _paddle_w()
 	var vy := BALL_VY * ball_speed_mul
 	var any := false
 	for b in balls:
 		if not b.attached:
 			continue
 		var offset := b.position.x - paddle_x
-		var v := Vector2(offset * vy * 2.0 / half, -vy)
+		var v := Vector2(offset * vy * 2.0 / w, -vy)
 		v.x = clampf(v.x, -BALL_VX_MAX, BALL_VX_MAX)
 		if absf(v.x) < vy * 0.15:
 			v.x = vy * 0.15 * signf(offset if offset != 0.0 else last_dir)
@@ -501,7 +960,7 @@ func _update_balls(delta: float) -> void:
 				var br := other as Brick
 				if b.mode != 3:        # 穿透球（道具 10）不反弹，一路穿过去
 					_bounce_off(b, br.cell)   # 用原版的最小重叠轴，不用物理法线（角上差别很大）
-				_hit_brick(br)
+				_hit_brick(br, b)
 			elif other == paddle:
 				_bounce_paddle(b)
 				_play("racket")
@@ -514,19 +973,73 @@ func _update_balls(delta: float) -> void:
 	ball_attached = not attached_list.is_empty()
 
 
-## 打中一块砖：先看它是不是「还能再裂一次」（原版 2 → 10 → 11 → 碎），
-## 能裂就只换贴图放轻音，不能裂就碎掉加分。
-func _hit_brick(b: Brick) -> void:
-	var next: int = CRACK_NEXT.get(b.type, -1)
-	if next >= 0:
-		bricks[b.cell] = next
-		b.set_type(next, _rect_of(next))
-		_play("crack")
+## 打中一块砖。分派规则照抄 sub_80A084B4 的 12 项跳转表：
+##   1       一击碎 +10
+##   2 / 10  快球一击碎 +30；慢球只裂（2→10→11）
+##   3       一击碎，不加分（钻石）
+##   4       钢板，累计 24 点才碎（慢球 1、快球 2），+50
+##   5       一击碎，不加分，必定吐一个道具
+##   6 / 7 / 8 / 9  半砖半铁：只有「砖」那半边能打碎，+70
+## 6/7 是上下分（6 上砖下铁、7 上铁下砖），8/9 是左右分（8 左砖右铁、9 左铁右砖），
+## 铁的那半撞上去只弹球不伤砖，跟贴图完全对得上。
+func _hit_brick(b: Brick, ball: Ball = null) -> void:
+	var t := b.type
+	# 0 号机关砖：撞上不当场碎，只排进引爆队列（下一帧起连锁），分数等真炸掉时给 +20
+	if t == 0:
+		_enqueue_blast(b.cell)
 		return
-	var gained: int = SCORE_OF_TYPE.get(b.type, 10)
-	score += gained
-	_play("brick")
+	# 调试脚本（--crack / --break）没有球，按「慢球 + 左上象限」处理，
+	# 这样 2 号砖只会裂不会碎，正好用来核对裂纹贴图。
+	var side := 0
+	var fast := false
+	if ball != null:
+		side = _hit_side(b, ball)
+		fast = ball.vel.length() >= FAST_BALL
+
+	if t == 2 or t == 10:
+		if not fast:                        # 慢球只裂，不碎
+			var nxt: int = CRACK_NEXT.get(t, 11)
+			bricks[b.cell] = nxt
+			b.set_type(nxt, _rect_of(nxt))
+			_play("wall")                   # 原版 0x80A08A70：裂而没碎播 hit_wall
+			return
+	elif t == 4:
+		b.hp += 2 if fast else 1
+		if b.hp < BRICK4_HP:
+			_play("wall")                   # 原版 0x80A08A70：钢板挨一下也是闷响
+			return
+	elif t >= 6 and t <= 9:
+		if not _side_allows(t, side):
+			_play("wall")                   # 撞在铁那半边：只有闷响，砖不掉血
+			return
+	elif t == 5:
+		_reveal_step = 1                    # 原版 0x80A0898C：金砖碎 → +0xAF8 = 1，下层开始浮现
+
+	score += SCORE_OF_TYPE.get(t, 0)
+	# 碎砖音分两种：2 号绿砖（含裂纹态 10/11）用 hit_strong，其余用 hit_normal
+	_play("strong" if (t == 2 or t == 10 or t == 11) else "brick")
 	_break_brick(b)
+	if t == 5:
+		_step_reveal()                      # 原版：清格后当帧就调一次 sub_80A066B0
+
+
+## 球撞在格子的哪个象限（原版 0x80A08060 那段算的就是这个）：
+## 0 = 左上、1 = 右上、2 = 左下、3 = 右下，bit0 是左右、bit1 是上下。
+func _hit_side(b: Brick, ball: Ball) -> int:
+	var c := _cell_rect(b.cell).get_center()
+	var x := 1 if c.x < ball.position.x - ball.half_w + 1.0 else 0
+	var y := 1 if c.y < ball.position.y - ball.half_h + 1.0 else 0
+	return y * 2 + x
+
+
+## 半砖半铁砖只认一个方位：6 从上、7 从下、8 从左、9 从右。
+func _side_allows(t: int, side: int) -> bool:
+	match t:
+		6: return side < 2
+		7: return side >= 2
+		8: return (side & 1) == 0
+		9: return (side & 1) == 1
+	return true
 
 
 ## 按「最小穿透轴」反射（原版用的是 3×3 探测结果的相对位置判方向）。
@@ -545,10 +1058,10 @@ func _bounce_off(b: Ball, cell: Vector2i) -> void:
 func _bounce_paddle(b: Ball) -> void:
 	if b.vel.y <= 0.0:
 		return
-	var half := _paddle_half()
+	var w := _paddle_w()
 	var offset := b.position.x - paddle_x
 	var vy := BALL_VY * ball_speed_mul
-	b.vel = Vector2(offset * vy * 2.0 / half, -vy)
+	b.vel = Vector2(offset * vy * 2.0 / w, -vy)
 	b.vel.x = clampf(b.vel.x, -BALL_VX_MAX, BALL_VX_MAX)
 
 
@@ -691,11 +1204,11 @@ func _rect_of(t: int) -> Rect2:
 const FX_Y_ADJUST := 6.0
 
 
-func _play_fx(c: Vector2i, t: int) -> void:
+func _play_fx(c: Vector2i, t: int, variant := -1) -> void:
 	if fx == null:
 		return
 	var pos := GRID_ORIGIN + Vector2(c.x * CELL.x + 9.0, c.y * CELL.y + 1.0 + FX_Y_ADJUST)
-	fx.play(pos, int(FX_VARIANT.get(t, FX_FALLBACK)))
+	fx.play(pos, int(FX_VARIANT.get(t, FX_FALLBACK)) if variant < 0 else variant)
 
 
 func _load_level(index: int) -> void:
@@ -714,7 +1227,18 @@ func _load_level(index: int) -> void:
 		brick_root.add_child(node)
 		bricks[c] = t
 		brick_nodes[c] = node
-	bricks_total = bricks.size()
+	_layer2.clear()
+	var l2 := lv.layer2(level_index)
+	for y in range(mini(l2.size(), GRID_ROWS)):
+		var row: String = l2[y]
+		for x in range(mini(row.length(), GRID_COLS)):
+			var ch := row[x]
+			if ch == ".":
+				continue
+			_layer2[Vector2i(x, y)] = ch.hex_to_int()
+	_reveal_step = 0
+	bricks_total = _remaining()        # 下层也要算进总数（原版装载时就是这么数的）
+	_blast_queue.clear()
 	_reset_items()
 	_reset_ball()
 
@@ -757,14 +1281,212 @@ func _new_ball(pos: Vector2) -> Ball:
 
 func _break_brick(b: Brick) -> void:
 	_play_fx(b.cell, b.type)
-	_maybe_drop_item(b.cell)
-	bricks.erase(b.cell)
-	brick_nodes.erase(b.cell)
+	if _want_item < 0:                   # --item=N 时只发指定的，别混进关卡的
+		_maybe_drop_item(b.cell, b.type)
+	_remove_brick(b.cell, b)
+
+
+## 把一块砖从网格里拿掉：清字典、断碰撞、销毁节点，最后检查是否过关。
+func _remove_brick(cell: Vector2i, b: Brick) -> void:
+	bricks.erase(cell)
+	brick_nodes.erase(cell)
 	b.collision_layer = 0        # 立刻失去碰撞，不等 queue_free 生效
 	b.queue_free()
-	if bricks.is_empty():
+	if _remaining() == 0:
 		level_cleared.emit(level_index)
 		_enter_result("win")
+
+
+## 0 号机关砖：撞上只登记，不当场碎（原版 0x80A08A04 分支调两次 sub_80A08ECC 就跳出）。
+## 登记会去重，同一格不会排两次。
+func _enqueue_blast(cell: Vector2i) -> void:
+	if not _blast_queue.has(cell):
+		_blast_queue.append(cell)
+
+
+## 每帧处理一条引爆（原版 sub_80A08FC0，队列 +0x10F0 每条 12 字节 {x, y, type}）。
+## 顺序照原版：先看这格还是不是 0 号砖，是就按半径 1 扩散；然后清格、+20、播大火球。
+## 被扩散登记进来的 0 号砖下一帧还会继续扩散，所以成片的机关砖会连锁炸完。
+func _step_blast() -> void:
+	if _blast_queue.is_empty():
+		return
+	var cell: Vector2i = _blast_queue.pop_front()
+	if not bricks.has(cell):
+		return
+	if bricks[cell] == 0:                # 原版：bl=0 才扩散（sub_80A08DA4 半径 1）
+		for dy in range(-BLAST_RADIUS, BLAST_RADIUS + 1):
+			for dx in range(-BLAST_RADIUS, BLAST_RADIUS + 1):
+				var c := Vector2i(cell.x + dx, cell.y + dy)
+				if not bricks.has(c):
+					continue                 # 空
+				if bricks[c] == 4:
+					continue                 # 钢板不被引爆
+				_enqueue_blast(c)
+	var t: int = bricks[cell]
+	if t == 3:
+		_maybe_drop_item(cell, 3)        # 原版：被炸的是钻石砖就先按掉落表出道具
+	score += BLAST_SCORE
+	_play_fx(cell, t, BLAST_VARIANT)
+	var node: Brick = brick_nodes.get(cell)
+	if node != null:
+		_remove_brick(cell, node)
+
+
+## 5 号金砖碎掉后，下层（原版 +0xCA0）从中心列向两侧逐列浮上来。
+##
+## 原版 `sub_80A066B0`：`step = +0xAF8`，每调用一次搬两列——
+## 第 0 段地址 `0xC9F + row*12 + 6 + step` 读到的是 `layer2[row][step+5]`，
+## 第 1 段 `0xCA1 + row*12 + 6 - step` 是 `layer2[row][7-step]`。
+## 所以 step=1 搬列 6（两段重合）、2 搬 7/5、3 搬 8/4 …… 7 搬 12(越界)/0，
+## 12 列全覆盖；搬完 `6 < step` 成立，`+0xAF8` 归零。
+## 覆盖是**无条件**的——上层有砖也会被顶掉（关 25 那种上下层重叠的关就是这样）。
+func _step_reveal() -> void:
+	if _reveal_step <= 0:
+		return
+	var step := _reveal_step
+	var mid := GRID_COLS / 2                     # 12/2 = 6
+	var cols := [mid + step - 1, mid + 1 - step]
+	for row in range(GRID_ROWS):
+		for col in cols:
+			if col < 0 or col >= GRID_COLS:
+				continue
+			var c := Vector2i(col, row)
+			if not _layer2.has(c):
+				continue
+			var t: int = _layer2[c]
+			_layer2.erase(c)
+			var old: Brick = brick_nodes.get(c)
+			if old != null:                      # 上层被顶掉：不播特效、不加分、不查掉落
+				old.collision_layer = 0
+				old.queue_free()
+				brick_nodes.erase(c)
+				bricks.erase(c)
+			var node := Brick.new()
+			node.setup(c, t, GRID_ORIGIN, brick_tex, _rect_of(t))
+			brick_root.add_child(node)
+			bricks[c] = t
+			brick_nodes[c] = node
+	_reveal_step += 1
+	if mid < step:                               # 原版 slt(6, step) → 归零
+		_reveal_step = 0
+
+
+## 调试用（`--blasttest`）：把本关所有 0 号砖登记一次，跑到队列排空，打印炸掉多少块。
+func _blast_test() -> void:
+	var before := bricks.size()
+	var zero := 0
+	for c in bricks:
+		if bricks[c] == 0:
+			zero += 1
+			_enqueue_blast(c)
+	var guard := 0
+	while not _blast_queue.is_empty() and guard < 4000:
+		_step_blast()
+		guard += 1
+	print("[blasttest] 0 号砖 %d 块，砖块 %d -> %d，队列残留 %d，分数 %d"
+		% [zero, before, bricks.size(), _blast_queue.size(), score])
+
+
+## 调试用（`--revealtest`）：碎掉本关 5 号金砖，逐帧推进下层浮现，打印每一步搬了哪两列。
+func _reveal_test() -> void:
+	var node: Brick = null
+	for c in brick_nodes:
+		var b := brick_nodes[c] as Brick
+		if b.type == 5:
+			node = b
+			break
+	print("[revealtest] 关 %d：下层 %d 格，金砖 %s，砖块 %d，剩余 %d"
+		% [level_index, _layer2.size(), "有" if node != null else "无",
+			bricks.size(), _remaining()])
+	if node == null:
+		print("[revealtest] 本关没有 5 号金砖，下层永远不出现")
+		return
+	_hit_brick(node)                     # 走真实路径：碎金砖 → 当帧搬一次（step 1）
+	print("  step 1：砖块 %d，下层剩 %d，剩余 %d" % [bricks.size(), _layer2.size(), _remaining()])
+	var guard := 0
+	while _reveal_step > 0 and guard < 32:
+		var before := _layer2.size()
+		var step := _reveal_step
+		_step_reveal()
+		print("  step %d：搬 %d 格，下层剩 %d，砖块 %d，剩余 %d"
+			% [step, before - _layer2.size(), _layer2.size(), bricks.size(), _remaining()])
+		guard += 1
+	print("[revealtest] 结束：下层残留 %d，砖块 %d，剩余 %d" % [_layer2.size(), bricks.size(), _remaining()])
+
+
+## 调试用（`--sfxtest`）：核对音效资源、声道池和原版「事件 → 音效」映射。
+func _sfx_test() -> void:
+	print("[sfxtest] sound_on=%s  声道池=%d  音量=%.1f dB"
+		% [str(Save.sound_on if Save != null else true), SFX_VOICES, SFX_VOLUME_DB])
+	for key in SFX:
+		var path: String = SFX[key]
+		var s := load(path) as AudioStreamWAV
+		if s == null:
+			print("  %-7s 载入失败！ %s" % [key, path])
+			continue
+		var voices: Array = _sfx.get(key, [])
+		print("  %-7s %6.2fs  %5d Hz  %5d B  × %d 声道  %s"
+			% [key, s.get_length(), s.mix_rate, s.data.size(), voices.size(),
+			   path.get_file()])
+	print("[sfxtest] 原版映射：")
+	print("  发射 9 fire / 撞墙 6 hit_wall / 撞板 7 hit_racket")
+	print("  1 号砖碎 5 hit_normal / 2 号砖碎 4 hit_strong / 没碎·铁半边·钢板 6 hit_wall")
+	print("  吃道具 8 item / 球掉落 2 die / 过关 1 win / 没命 3 lose / BGM 0 title")
+	print("[sfxtest] 试播一遍（无头模式听不到，只看有没有报错）")
+	for key in SFX:
+		_play(key)
+	print("[sfxtest] done")
+
+
+## 调试用（`--resulttest`）：把结算页四个出口各走一遍，验证 1:1 的行为
+## （过关 NEXT / 过关 SAVE / 失败 RETRY / 失败 SAVE）。
+func _result_test() -> void:
+	_no_save = true                 # 不写档：这个自检只验证状态转移
+	print("[rtest] 起点 level=%d lives=%d score=%d" % [level_index, lives, score])
+	# ① 过关 → 选 NEXT：关号 +1，分数清零，重新进 play
+	var l0 := level_index
+	_enter_result("win")
+	_result_t = 99.0
+	_result_sel = 0
+	_result_continue()
+	print("[rtest] win/NEXT STAGE : %d → %d  state=%s  score=%d" % [l0, level_index, state, score])
+	# ② 过关 → 选 SAVE（原版选项 1 = QUIT：刷最高分 + 存档后回菜单）
+	_load_level(0)
+	_enter_result("win")
+	_result_sel = 1
+	print("[rtest] win/QUIT       : 会调 _go_select（切到 select.tscn）")
+	# ③ 失败 → 选 RESTART：本关重开、命回 5、分数清零
+	_load_level(3)
+	lives = 1
+	score = 999
+	_enter_result("fail")
+	_result_sel = 0
+	_result_continue()
+	print("[rtest] fail/RESTART  : level=%d  lives=%d  score=%d  state=%s"
+		% [level_index, lives, score, state])
+	# ④ 失败 → 选 QUIT
+	_enter_result("fail")
+	_result_sel = 1
+	print("[rtest] fail/QUIT     : 会调 _go_select（切到 select.tscn）")
+	_result_sel = 0
+	state = "play"
+	_no_save = false
+	print("[rtest] done")
+
+
+## 还剩几块「要打的砖」。原版装载关卡时 `if (t != 4) +0x384++` —— 4 号钢板砖
+## 是半永久障碍，不算进过关条件（它 24 下才碎，真要求打完就没人能过关了）。
+func _remaining() -> int:
+	var n := 0
+	for c in bricks:
+		if bricks[c] != 4:
+			n += 1
+	# 还没浮上来的下层砖也算数（原版装载时把 +0xCA0 也算进 +0x384，钢板不豁免）。
+	# 上层已经有砖的格子原版只数上层，所以这里用 has(c) 跳过。
+	for c in _layer2:
+		if not bricks.has(c):
+			n += 1
+	return n
 
 
 ## 进入结算：球停住、不再走物理，只推进结算动画等按键。
@@ -775,6 +1497,8 @@ func _enter_result(kind: String) -> void:
 	state = kind
 	_result_t = 0.0
 	_result_step = 0
+	_result_tick = 0
+	_result_sel = 0
 	ball_attached = true
 	for b in balls:
 		if is_instance_valid(b):
@@ -802,6 +1526,11 @@ func _advance_result_step() -> void:
 	var steps := _result_steps()
 	if steps.is_empty():
 		return
+	# 节流：原版是每个物理帧推进一步，这里每 RESULT_STEP_TICKS 帧才推进，慢到能看清
+	_result_tick += 1
+	if _result_tick < RESULT_STEP_TICKS:
+		return
+	_result_tick = 0
 	if _result_step < steps.size() - 1:
 		_result_step += 1
 
@@ -813,30 +1542,46 @@ func _result_done() -> bool:
 
 func _result_continue() -> void:
 	var kind := state
+	var sel := _result_sel
 	state = "play"
 	_result_t = 0.0
 	_result_step = 0
+	_result_tick = 0
+	_result_sel = 0
 	if overlay != null:
 		overlay.visible = false
 	if kind == "win":
-		# 过关：记分数、解锁下一关（原版把这写进 +0x1E4 那张表）
-		if Save != null:
+		# 先记成绩（原版无论选哪个都会刷新 +0x1E4[关]）
+		if Save != null and not _no_save:
 			Save.finish_level(level_index, score)
-		if level_index + 1 < lv.count():
-			_load_level(level_index + 1)
+		if sel == 0:
+			# 选项 0 = NEXT（原版 sub_80A0773C：+0x380 += 1 载入下一关）
+			if level_index + 1 < lv.count():
+				_load_level(level_index + 1)
+			else:
+				_go_ending()            # 打通最后一关 → 结局页（原版这里直接回菜单）
 		else:
-			_go_select()            # 打通最后一关，回选关
+			_go_select()                # 选项 1 = SAVE（状态 14 回菜单）
 	else:
-		# 失败：命用光，改成回选关重打（原版是回第 1 关，这里刻意偏离，见 README）
-		if Save != null:
+		if Save != null and not _no_save:
 			Save.fail_level(level_index, score)
-		_go_select()
+		if sel == 0:
+			_restart_level()            # 选项 0 = RETRY（原版 +0x390 = 5 后重载本关）
+		else:
+			_go_select()                # 选项 1 = SAVE
 
 
 func _go_select() -> void:
 	var err := get_tree().change_scene_to_file(SELECT_SCENE)
 	if err != OK:
 		push_error("game.gd: 打不开 %s (%d)" % [SELECT_SCENE, err])
+
+
+## 全通关：原版最后一关过关选 NEXT 时直接回菜单，这里多插一页结局（ENDING_SCENE）。
+func _go_ending() -> void:
+	var err := get_tree().change_scene_to_file(ENDING_SCENE)
+	if err != OK:
+		push_error("game.gd: 打不开 %s (%d)" % [ENDING_SCENE, err])
 
 
 func _cell_rect(c: Vector2i) -> Rect2:
@@ -846,19 +1591,20 @@ func _cell_rect(c: Vector2i) -> Rect2:
 ## 一颗球掉出屏幕：删掉它；**球全掉光才扣命**（原版 +0x390 是剩余球数，掉光才算一次失误）。
 func _drop_ball(b: Ball) -> void:
 	balls.erase(b)
-	_play("die")
 	if b == ball:
 		ball = null
 	b.queue_free()
 	if balls.is_empty():
+		# 原版 0x80A06204：球全掉光（+0xa98 归零）那一刻才播 die（id 2），
+		# 多球时一颗一颗掉不该连成一片「掉球音」。
+		_play("die")
 		_lose_life()
 
 
 func _lose_life() -> void:
 	lives -= 1
 	if lives <= 0:
-		_play("lose")
-		_enter_result("fail")
+		_enter_result("fail")             # 由 _enter_result 播 lose（id 3），这里不再重复
 	else:
 		_reset_ball()
 
@@ -869,7 +1615,7 @@ func _lose_life() -> void:
 func _reset_items() -> void:
 	for i in ITEM_SLOTS:
 		items[i] = null
-	paddle_level = 0
+	paddle_level = PADDLE_LEVEL_DEFAULT
 	paddle_vmax = PADDLE_V_MAX
 	ball_speed_mul = 1.0
 	auto_launch_t = 0.0
@@ -903,16 +1649,53 @@ func _spawn_item(cell: Vector2i, type: int) -> void:
 		item_layer.queue_redraw()
 
 
-## 破砖时按概率掉道具。
-## 原版并不是"随机掉"：0x80A08FC0 是个关卡脚本执行器，type==3 的条目才在指定格生成道具，
-## 类型从同格特效对象的前 4 字节里 rand%4 取。手上还没有这份脚本表，先用概率近似，
-## 想关掉就把 ITEM_DROP_CHANCE 调到 0。
-func _maybe_drop_item(cell: Vector2i) -> void:
-	if _want_item >= 0:            # --item=N 时只发指定的，别混进随机的
+## 破砖时照原版掉落表决定掉不掉。
+## 原版只有两条分支会调生成函数 sub_80A094CC：3 号钻石砖碎裂（0x80A0862C）、
+## 0 号机关砖触发（0x80A091D8）。所以别的砖型一律不掉。
+## 两处都是「遍历 +0xF70 的预置表，按 row/col 匹配当前格，命中后从该条的 4 个候选
+## 类型里 |rand| % 4 挑一个」。候选表就是 b.bin 尾段那张（tools/drop_dump.py 导出）。
+func _maybe_drop_item(cell: Vector2i, btype: int) -> void:
+	if btype != 3 and btype != 0:
 		return
-	if randf() >= ITEM_DROP_CHANCE:
+	var types := _drop_types_at(cell)
+	if types.is_empty():
 		return
-	_spawn_item(cell, randi() % ITEM_TYPES)
+	_spawn_item(cell, types[randi() % types.size()])
+
+
+## 本关这一格挂的候选类型；不在表里返回空数组。
+func _drop_types_at(cell: Vector2i) -> Array:
+	var m: Dictionary = drops.get(level_index, {})
+	return m.get(cell, [])
+
+
+## 载入 b.bin 尾段的掉落表。格式：u16 关数 → u32×关数 段偏移 → 每关
+## `00 00 01 18 | u16 条数` + 每条 13 字节 `00 00 06 00 | x:u16 | y:u8 |
+## 候选类型×4 | row | col`。原始数据里 col 字段比真实列号少 1（关 0 的 8 条
+## 逐条对过：+1 后 8/8 命中钻石砖），这里在载入时统一补上。
+func _load_drops() -> void:
+	var raw := FileAccess.get_file_as_string(DROP_JSON)
+	if raw.is_empty():
+		push_warning("game.gd: 掉落表缺失 %s，道具将不再掉落" % DROP_JSON)
+		return
+	var data = JSON.parse_string(raw)
+	if typeof(data) != TYPE_DICTIONARY or not data.has("levels"):
+		push_warning("game.gd: 掉落表格式异常 %s" % DROP_JSON)
+		return
+	for l in data["levels"]:
+		var m := {}
+		for it in l.get("items", []):
+			var col: int = int(it["col"]) + 1
+			var row: int = int(it["row"])
+			if col < 0 or col >= GRID_COLS or row < 0 or row >= GRID_ROWS:
+				continue                     # 原表里有少量越界/空格残留，丢掉
+			var key := Vector2i(col, row)
+			if not m.has(key):
+				var arr: Array = []
+				for t in it["types"]:
+					arr.append(int(t))           # JSON 里是 float，转回 int
+				m[key] = arr
+		drops[int(l["index"])] = m
 
 
 ## 道具每帧 +2.0px 下落（0x80A096F0：+0x950 += 0x200），落到 y>=313 或碰到挡板就消失。
@@ -979,13 +1762,13 @@ func _apply_item(t: int) -> void:
 	if not balls.is_empty():
 		bw = balls[0].half_w
 		bm = balls[0].mode
-	print("[item] 生效后：命=%d 分=%d 挡板档=%d 半宽=%.0f 极速=%.0f 球速×%.2f 球数=%d 球半宽=%.1f 模式=%d"
-		% [lives, score, paddle_level, _paddle_half(), paddle_vmax, ball_speed_mul,
+	print("[item] 生效后：命=%d 分=%d 挡板档=%d 全宽=%.0f 极速=%.0f 球速×%.2f 球数=%d 球半宽=%.1f 模式=%d"
+		% [lives, score, paddle_level, _paddle_w(), paddle_vmax, ball_speed_mul,
 			balls.size(), bw, bm])
 
 
 func _set_paddle_level(v: int) -> void:
-	paddle_level = clampi(v, 0, PADDLE_HALF_STEPS.size() - 1)
+	paddle_level = clampi(v, 0, PADDLE_W_STEPS.size() - 1)
 	_apply_paddle_width()
 
 
@@ -1030,6 +1813,7 @@ func _lose_life_for_item() -> void:
 	balls.clear()
 	ball = null
 	ball_attached = true
+	_play("lose")                          # 原版道具区 0x80A09AC8：减命道具固定播 lose（id 3）
 	_lose_life()
 
 
@@ -1102,28 +1886,18 @@ func _draw() -> void:
 	if casing_tex != null:
 		draw_texture_rect(casing_tex, Rect2(Vector2.ZERO, SCREEN), false)
 
-	# 挡板：原版图集里只有 52×11 一根条（两端银灰卡箍 + 中间纯紫），
-	# 而逻辑宽度来自三档半宽（44/52/60），所以卡箍保持原宽、中段横向拉伸补足。
-	var half := _paddle_half()
-	var top := BOTTOM_Y - 5.5
-	var left := paddle_x - half
-	if paddle_tex != null:
-		var mid_w := half * 2.0 - PADDLE_CAP_W * 2.0
-		draw_texture_rect_region(paddle_tex, Rect2(left, top, PADDLE_CAP_W, 11.0), PADDLE_SRC_L)
-		draw_texture_rect_region(paddle_tex, Rect2(left + PADDLE_CAP_W, top, mid_w, 11.0), PADDLE_SRC_M)
-		draw_texture_rect_region(paddle_tex,
-			Rect2(left + PADDLE_CAP_W + mid_w, top, PADDLE_CAP_W, 11.0), PADDLE_SRC_R)
-	else:
-		var pad := Rect2(paddle_x - half, BOTTOM_Y - PADDLE_H * 0.5, half * 2.0, PADDLE_H)
-		draw_rect(pad, Color("c7d2fe"))
-		draw_rect(pad, Color("4c1d95"), false, 1.0)
-	# 道具 4：原版置 ctx->+0x00 bit3 让挡板换个样子，这里用一层淡光表示还在生效
-	if boost_t > 0.0:
-		var a := 0.18 + 0.16 * absf(sin(boost_t * 12.0))
-		draw_rect(Rect2(left, top, half * 2.0, 11.0), Color(0.5, 1.0, 0.7, a))
+	# 原版状态 16/17 只留背景 + 数字 + 选项，砖块/球/挡板都不画
+	if brick_root != null:
+		brick_root.visible = state == "play"
+
+	# 挡板：原版图集里只有 52×11 一根条（两端银灰卡箍各 16 + 中间纯紫 20），
+	# 三档**全宽** 44/52/60 —— 中档正好是原始 52，其余靠中段拉伸补足（12 / 20 / 28 px）。
+	# 结算/暂停时不画（原版状态 16/17 早把挡板和球清掉了）。
+	if state == "play":
+		_draw_paddle()
 
 	# HUD 数字直接写进边框自带的格子里：球图标右边是命数、中间长条是剩余砖、右上 "LU" 后面是关号
-	var font := ThemeDB.fallback_font
+	var font := UI.font()
 	draw_string(font, Vector2(39, 16), str(lives),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("ffe066"))
 	draw_string(font, Vector2(72, 15), "SCORE %d" % score,
@@ -1152,23 +1926,25 @@ func _draw_result() -> void:
 	if tex == null or steps.is_empty() or groups.is_empty():
 		return
 
-	# 原版最后一步的组号会撞上 len-1 而被跳过（画空），这里改成定格在完整的那个词上，
-	# 否则结算页只剩数字，看着像坏了。
-	var gi := 0
-	if _result_done():
-		gi = win_hero if win else fail_hero
-	else:
-		gi = int(steps[clampi(_result_step, 0, steps.size() - 1)]["group"])
-	if gi < 0 or gi >= groups.size():
-		gi = 0
-	if gi >= 0 and gi < groups.size():
-		for f in groups[gi]:
-			var r: Rect2 = f["rect"]
-			if r.size == Vector2.ZERO:
-				continue
-			overlay.draw_texture_rect_region(tex, Rect2(RESULT_ANCHOR + (f["off"] as Vector2), r.size), r)
+	# 原版是两段：状态 15 播 WIN/LOSE 逐帧动画，播完切到状态 16/17 的选项菜单页。
+	# 这里照拆：动画阶段只画当前步那一组，播完后整张字清掉，只留数字 + 选项。
+	if not _result_done():
+		var gi := int(steps[clampi(_result_step, 0, steps.size() - 1)]["group"])
+		if gi >= 0 and gi < groups.size():
+			for f in groups[gi]:
+				var r: Rect2 = f["rect"]
+				if r.size == Vector2.ZERO:
+					continue
+				overlay.draw_texture_rect_region(tex, Rect2(RESULT_ANCHOR + (f["off"] as Vector2), r.size), r)
 
-	var font := ThemeDB.fallback_font
+	# 原版状态 16/17 第一件事是 blit(+0xAE8) 铺背景。实测 splashbg（240×320）不是它 ——
+	# 那张是标题 logo，铺上去跟文字打架。剩下最合理的解释是沿用对局那层 beijing_*（结算页
+	# 是从对局画面直接切过去的），也就是 _draw 已经画好的底，这里只补一层压暗保证字能读。
+	# 动画阶段（WIN/礼花正播）只轻压，否则字被压成灰的、礼花也看不见。
+	var dim_a := 0.25 if not _result_done() else 0.62
+	overlay.draw_rect(Rect2(Vector2.ZERO, SCREEN), Color(0.03, 0.02, 0.08, dim_a))
+
+	var font := UI.font()
 	# 三行数字：x 是原版的行号参数（0/1/2），这里居中排
 	var big := str(cleared_count)
 	var bw := font.get_string_size(big, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
@@ -1186,8 +1962,24 @@ func _draw_result() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("ff8cf0"))
 
 	if _result_done():
-		var a := 0.4 + 0.6 * absf(sin(_result_t * 5.0))
-		var tip := "SPACE"
-		var tw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		overlay.draw_string(font, Vector2((SCREEN.x - tw) * 0.5, 246.0), tip,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, a))
+		# 原版二选一：两行文字都从 cdwz 裁（过关 NEXT STAGE / QUIT，失败 RESTART / QUIT），
+		# x 居中；光标 jiantou.png 钉在 (45, 119 + 27*sel)。
+		for i in 2:
+			var sel := i == _result_sel
+			var row := MENU_ROW_QUIT if i == 1 else (MENU_ROW_NEXT if state == "win" else MENU_ROW_RESTART)
+			var ty := 124.0 if i == 0 else 150.0
+			var dim := 1.0 if sel else 0.5
+			var col := Color(dim, dim, dim, 1.0)
+			if cdwz_tex != null:
+				overlay.draw_texture_rect_region(cdwz_tex,
+					Rect2((SCREEN.x - RESULT_TEXT_W) * 0.5, ty, RESULT_TEXT_W, 13.0),
+					Rect2(0, CDWZ_ROW_H * row + 1, RESULT_TEXT_W, 13.0), col)
+			if sel and arrow_tex != null:
+				# jiantou 本身是很深的紫，暗底上给点提亮，否则看不出选中
+				overlay.draw_texture_rect(arrow_tex,
+					Rect2(RESULT_CURSOR_X, RESULT_ROW_Y + RESULT_ROW_STEP * i - 2.0, 16, 18),
+					false, Color(2.2, 1.9, 2.6, 1.0))
+		var hint := "UP/DOWN  SPACE"
+		var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		overlay.draw_string(font, Vector2((SCREEN.x - hw) * 0.5, 268.0), hint,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.55, 0.52, 0.7, 0.9))

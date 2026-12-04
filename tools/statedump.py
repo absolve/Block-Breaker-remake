@@ -1,11 +1,13 @@
-"""临时脚本：扫出所有「写入状态字段 +0xD8」的常量，重建状态跳转图。
+"""扫出所有「写入状态字段 +0xD8」的常量，重建状态跳转图。
 
 静态回溯：看到 sw $reg, 0xd8($xx) 就往前找最近一次给该 reg 赋常量的指令。
+用法：python tools/statedump.py [状态号...]（只看指定状态，不给就全列）
 """
 import re
+import sys
 from pathlib import Path
 
-ASM = Path(r"E:\Block-Breaker-remake\extracted\asm\disasm.asm")
+ASM = Path(__file__).resolve().parent.parent / "extracted" / "asm" / "disasm.asm"
 
 addr_re = re.compile(r"^(0x[0-9A-Fa-f]+)\s+(\w+)\s*(.*)$")
 sw_state = re.compile(r"^sw\s+\$(\w+),\s*0xd8\((\$\w+)\)")
@@ -20,7 +22,7 @@ for line in ASM.open(encoding="utf-8", errors="replace"):
 
 # 当前所在函数（用 functions.csv 的起点）
 funcs = []
-for line in Path(r"E:\Block-Breaker-remake\extracted\asm\functions.csv").open(encoding="utf-8"):
+for line in (ASM.parent / "functions.csv").open(encoding="utf-8"):
     parts = line.strip().split(",")
     if len(parts) >= 2 and parts[0].startswith("0x"):
         funcs.append((int(parts[0], 16), parts[1]))

@@ -10,6 +10,19 @@ extends CharacterBody2D
 ## 8.8 定点换算后的正常半径
 const HALF := 5.0
 
+## ball.png 是横排 6 格、每格 10px：0 紫球 / 1 绿球 / 2~5 橙红碎块。
+## 原版画球走 sub_80A2F7A4 -> sub_80A2EB6C，第 7 个参数直接拿球对象 +0x38 当帧号；
+## 而 +0x38 只在两处被写：道具 9（变宽球）写 1、道具 10（穿透球）写 3。
+## 所以原版真实生效的皮肤只有「普通 = 帧 0」「变宽 = 帧 1」两套。
+const FRAME_CELL := 10.0
+const FRAME_NORMAL := 0
+const FRAME_WIDE := 1
+
+## 绘制尺寸恒为子图自带的 10×10。原版 sub_80A2EB6C 用段表里的 {子图号, 翻转位, dx, dy}
+## 拼图，宽高直接取子图 rect，没有任何缩放因子 —— 所以变宽球只是碰撞盒变 20 宽，
+## 贴图仍是 10×10，靠「变绿」告诉玩家它生效了。
+const DRAW_SIZE := 10.0
+
 var vel := Vector2.ZERO
 var attached := true      # 还没发射，贴在挡板上
 var mode := 0             # 0 普通；3 穿透砖块（原版 +0x38 == 3 时跳过反弹）
@@ -31,14 +44,21 @@ func set_size(w: float, h: float) -> void:
 	queue_redraw()
 
 
+## 帧号 = 原版 +0x38。只有「变宽球」有独立皮肤（道具 9 写 1）；
+## 穿透球（道具 10 写 3）在原版会掉进橙红碎块帧，明显是遗留，这里回落到普通帧。
+func _frame() -> int:
+	return FRAME_WIDE if mode == 1 else FRAME_NORMAL
+
+
 func _draw() -> void:
 	if tex != null:
+		var fx := _frame() * FRAME_CELL
 		draw_texture_rect_region(tex,
-			Rect2(-Vector2(half_w, half_h), Vector2(half_w, half_h) * 2.0),
-			Rect2(0, 0, 10, 10))
+			Rect2(-DRAW_SIZE * 0.5, -DRAW_SIZE * 0.5, DRAW_SIZE, DRAW_SIZE),
+			Rect2(fx, 0, FRAME_CELL, FRAME_CELL))
 	else:
-		draw_circle(Vector2.ZERO, maxf(half_w, half_h), Color("fafafa"))
+		draw_circle(Vector2.ZERO, HALF, Color("fafafa"))
 	if mode == 3:
 		# 穿透球给一圈淡光，不然看不出和普通球的区别
-		draw_arc(Vector2.ZERO, maxf(half_w, half_h) + 1.5, 0.0, TAU, 20,
+		draw_arc(Vector2.ZERO, DRAW_SIZE * 0.5 + 1.5, 0.0, TAU, 20,
 			Color(0.6, 0.9, 1.0, 0.75), 1.0)

@@ -53,7 +53,7 @@ func _draw() -> void:
 	# 闪烁提示
 	var phase := fmod(_t, HINT_BLINK + 0.35)
 	if phase < HINT_BLINK:
-		var font := ThemeDB.fallback_font
+		var font := UI.font()
 		var one := "PRESS SPACE"
 		var w1 := font.get_string_size(one, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var p := Vector2((SCREEN.x - w1) * 0.5, HINT_Y)
@@ -63,5 +63,5 @@ func _draw() -> void:
 		draw_string(font, p, one, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 1))
 
 	# 版本行
-	var font2 := ThemeDB.fallback_font
+	var font2 := UI.font()
 	draw_string(font2, Vector2(6, 314), "REMAKE BUILD", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.8, 0.8, 0.9, 0.55))

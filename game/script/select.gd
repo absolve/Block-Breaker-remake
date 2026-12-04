@@ -24,6 +24,10 @@ const TITLE_TEX := "res://assets/sprite/xzgk.png"
 
 const WORLD_COUNT := 5
 const PER_WORLD := 10
+## `b.bin` 里是 51 关，但 `bt.png` 只有 5 条横幅（194×115，每条 23px）。
+## 第 51 关没地方另起一个世界，就挂在最后一个世界的末尾多占一行（y = 90 + 16*10 = 250）。
+## 原版没有选关页，51 关本来是一条链，这里只是把它也摆出来方便进。
+const TOTAL_LEVELS := 51
 const ROW_Y0 := 90.0               # 原版 0x5A
 const ROW_DY := 16.0
 const ROW_X := 14.0
@@ -49,21 +53,30 @@ func _ready() -> void:
 	title_tex = load(TITLE_TEX) as Texture2D
 	# 从存档里的当前关反推出世界与行号
 	world = clampi(Save.level / PER_WORLD, 0, WORLD_COUNT - 1)
-	index = clampi(Save.level % PER_WORLD, 0, PER_WORLD - 1)
+	index = clampi(Save.level - world * PER_WORLD, 0, _rows_of(world) - 1)
 	if bt == null:
 		push_error("select.gd: 缺少 %s" % BT)
+
+
+## 该世界有几行：前四个世界 10 行，最后一个世界多一行放第 51 关。
+func _rows_of(w: int) -> int:
+	if w == WORLD_COUNT - 1:
+		return TOTAL_LEVELS - w * PER_WORLD      # 4 → 11
+	return PER_WORLD
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if Input.is_action_just_pressed("move_left"):
 		world = wrapi(world - 1, 0, WORLD_COUNT)
+		index = clampi(index, 0, _rows_of(world) - 1)
 	elif Input.is_action_just_pressed("move_right"):
 		world = wrapi(world + 1, 0, WORLD_COUNT)
+		index = clampi(index, 0, _rows_of(world) - 1)
 	elif Input.is_action_just_pressed("ui_up"):
-		index = wrapi(index - 1, 0, PER_WORLD)
+		index = wrapi(index - 1, 0, _rows_of(world))
 	elif Input.is_action_just_pressed("ui_down"):
-		index = wrapi(index + 1, 0, PER_WORLD)
+		index = wrapi(index + 1, 0, _rows_of(world))
 	queue_redraw()
 
 
@@ -78,6 +91,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _confirm() -> void:
 	var lv := world * PER_WORLD + index
+	if lv >= TOTAL_LEVELS:
+		return                          # 最后一行之外（理论上进不来）
 	if not Save.is_unlocked(lv):
 		return                          # 原版：+0x1E4[lv] < 0 直接返回，连声音都没有
 	Save.set_level(lv)
@@ -110,9 +125,9 @@ func _draw() -> void:
 	draw_rect(Rect2(ROW_X - 6, hy, ROW_W + 12, ROW_DY), Color(1, 1, 1, 0.08))
 	draw_rect(Rect2(ROW_X - 6, hy, ROW_W + 12, ROW_DY), Color(1, 0.85, 0.4, 0.85), false, 1.0)
 
-	# 10 行关卡（原版 y = 0x5A + 16i，高分画在 x = 0xAB）
-	var font := ThemeDB.fallback_font
-	for i in PER_WORLD:
+	# 关卡行（原版 y = 0x5A + 16i，高分画在 x = 0xAB）；最后一个世界多一行第 51 关
+	var font := UI.font()
+	for i in _rows_of(world):
 		var lv := world * PER_WORLD + i
 		var y := ROW_Y0 + ROW_DY * i
 		var unlocked := Save.is_unlocked(lv)

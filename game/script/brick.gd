@@ -11,6 +11,8 @@ const CELL := Vector2(19, 10)
 
 var cell := Vector2i.ZERO      # 网格坐标（原版 grid[row*12 + col]）
 var type := 0                  # 砖块类型（原版 grid 里那个字节，撞裂后会变成 10 / 11）
+var hp := 0                    # 累计击打点数。原版存在 screen+0xE08 那张第三层网格里，
+                               # 只有 4 号钢板砖用；阈值 24 见 game.gd 的 BRICK4_HP
 var _sprite: Sprite2D
 var _rect := Rect2(0, 0, CELL.x, CELL.y)   # 当前类型在图集里的矩形（来自 brick.bin）
 

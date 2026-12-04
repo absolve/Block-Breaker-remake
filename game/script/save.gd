@@ -19,6 +19,9 @@ const LEVEL_COUNT := 51          # +0x37C
 var level := 0                   # +0x380
 var high: Array[int] = []        # +0x1E4 起那张表
 var sound_on := true             # +0xC5
+## 音量（0.0 ~ 1.0，菜单里 11 档）。**原版没有这个**：只有 +0xC5 一个布尔开关，
+## 所有音效固定 -6 dB、BGM 固定 -13 dB。这里加一条连续音量，属于补充功能。
+var volume := 1.0
 
 
 func _ready() -> void:
@@ -34,6 +37,21 @@ func reset_progress() -> void:
 		high.append(-1)
 	high[0] = 0
 	sound_on = true
+	volume = 1.0
+	changed.emit()
+
+
+## 当前音量对应的 dB 增益（0 档直接给 -80 dB 当静音）
+func vol_db() -> float:
+	if volume <= 0.001:
+		return -80.0
+	return linear_to_db(volume)
+
+
+## 按 0.1 一档设音量并立刻存盘
+func set_volume(v: float) -> void:
+	volume = clampf(snappedf(v, 0.1), 0.0, 1.0)
+	save_to_disk()
 	changed.emit()
 
 
@@ -78,6 +96,7 @@ func save_to_disk() -> void:
 	cfg.set_value("progress", "level", level)
 	cfg.set_value("progress", "high", high)
 	cfg.set_value("settings", "sound", sound_on)
+	cfg.set_value("settings", "volume", volume)
 	var err := cfg.save(SAVE_PATH)
 	if err != OK:
 		push_warning("Save: 写入失败 %s (%d)" % [SAVE_PATH, err])
@@ -91,6 +110,8 @@ func load_from_disk() -> void:
 		level = int(cfg.get_value("progress", "level"))
 	if cfg.has_section_key("settings", "sound"):
 		sound_on = bool(cfg.get_value("settings", "sound"))
+	if cfg.has_section_key("settings", "volume"):
+		volume = clampf(float(cfg.get_value("settings", "volume")), 0.0, 1.0)
 	if cfg.has_section_key("progress", "high"):
 		var raw: Variant = cfg.get_value("progress", "high")
 		if raw is Array:
