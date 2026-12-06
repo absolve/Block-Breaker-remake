@@ -7,18 +7,18 @@ extends Node2D
 ## 从 `brick.bin` 的 6 套爆炸序列中挑一套，逐帧画在砖块位置上（见 docs 3.4.2 末尾）。
 ## 这里就是那套播放器：数据全部来自 `frames.json` 的 `brick.groups` / `brick.anims`。
 
-const FRAME_TIME := 0.05        # 一帧 3 个 64Hz tick ≈ 47 ms，取 50 ms 手感和原版接近
+const FRAME_TIME = 0.05        # 一帧 3 个 64Hz tick ≈ 47 ms，取 50 ms 手感和原版接近
 
 var tex: Texture2D
-var frames: Array = []          # 组号 → {rect: Rect2, off: Vector2}
-var anims: Array = []           # 变体号 → [组号, 组号, ...]
-var _live: Array = []           # 正在播的 {pos: Vector2, groups: Array, t: float}
+var frames: Array = []  # 组号 → {rect: Rect2, off: Vector2}
+var anims: Array = []   # 变体号 → [组号, 组号, ...]
+var live: Array = []    # 正在播的 {pos: Vector2, groups: Array, t: float}
 
 
-func setup(t: Texture2D, group_frames: Array, anim_list: Array) -> void:
+func setup(t: Texture2D, groupFrames: Array, animList: Array) -> void:
 	tex = t
-	frames = group_frames
-	anims = anim_list
+	frames = groupFrames
+	anims = animList
 
 
 ## pos 用原版的落点公式：网格原点 + (列*19+9, 行*10+1)
@@ -28,27 +28,27 @@ func play(pos: Vector2, variant: int) -> void:
 	var groups: Array = anims[variant]
 	if groups.is_empty():
 		return
-	_live.append({"pos": pos, "groups": groups, "t": 0.0})
+	live.append({"pos": pos, "groups": groups, "t": 0.0})
 
 
 func _process(delta: float) -> void:
-	if _live.is_empty():
+	if live.is_empty():
 		return
 	var keep: Array = []
-	for e in _live:
+	for e in live:
 		var t: float = float(e["t"]) + delta
 		e["t"] = t
 		var groups: Array = e["groups"]
 		if t < FRAME_TIME * float(groups.size()):
 			keep.append(e)
-	_live = keep
+	live = keep
 	queue_redraw()
 
 
 func _draw() -> void:
 	if tex == null:
 		return
-	for e in _live:
+	for e in live:
 		var groups: Array = e["groups"]
 		var idx: int = int(float(e["t"]) / FRAME_TIME)
 		if idx < 0 or idx >= groups.size():

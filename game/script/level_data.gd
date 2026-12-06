@@ -14,24 +14,26 @@ extends RefCounted
 ## 砖块类型 0x00..0x09 对应 brick.bin 里的哪一帧还没对上，
 ## 所以这里只保留原始类型号，绘制层等映射确定后再接。
 
-const DEFAULT_PATH := "res://assets/data/levels.json"
+const DEFAULT_PATH = "res://assets/data/levels.json"
 
-const COLS := 12
-const ROWS := 26
-const CELL_SIZE := Vector2(19, 10)
-const CELL_CENTER_OFFSET := Vector2(9.5, 5.0)
-const ORIGIN := Vector2.ZERO
+const COLS = 12
+const ROWS = 26
+const CELL_SIZE = Vector2(19, 10)
+const CELL_CENTER_OFFSET = Vector2(9.5, 5.0)
+const ORIGIN = Vector2.ZERO
 
-const EMPTY := "."
+const EMPTY = "."
 
-var cols := COLS
-var rows := ROWS
-var levels: Array = []          ## [{"index": int, "bricks": int, "grid": [String], "layer2": [String]}]
+var cols = COLS
+var rows = ROWS
+
+## 全部关卡，元素结构：[{"index": int, "bricks": int, "grid": [String], "layer2": [String]}]
+var levels: Array = []
 
 
 ## 读 levels.json。失败返回 null 并 push_error，调用方自己决定怎么兜。
-static func load_file(path := DEFAULT_PATH) -> LevelData:
-	var file := FileAccess.open(path, FileAccess.READ)
+static func load_file(path = DEFAULT_PATH) -> LevelData:
+	var file = FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		push_error("LevelData: 打不开 %s" % path)
 		return null
@@ -41,7 +43,7 @@ static func load_file(path := DEFAULT_PATH) -> LevelData:
 		push_error("LevelData: %s 不是合法 JSON" % path)
 		return null
 
-	var data := LevelData.new()
+	var data = LevelData.new()
 	data.cols = int(parsed.get("cols", COLS))
 	data.rows = int(parsed.get("rows", ROWS))
 	data.levels = parsed.get("levels", [])
@@ -55,7 +57,7 @@ func count() -> int:
 	return levels.size()
 
 
-func level_count() -> int:
+func levelCount() -> int:
 	return levels.size()
 
 
@@ -74,14 +76,14 @@ func layer2(index: int) -> Array:
 
 
 ## 砖块类型号，空返回 -1。
-func brick_at(index: int, x: int, y: int) -> int:
-	var rows_data := grid(index)
-	if y < 0 or y >= rows_data.size():
+func brickAt(index: int, x: int, y: int) -> int:
+	var rowsData = grid(index)
+	if y < 0 or y >= rowsData.size():
 		return -1
-	var row: String = rows_data[y]
+	var row: String = rowsData[y]
 	if x < 0 or x >= row.length():
 		return -1
-	var ch := row[x]
+	var ch = row[x]
 	if ch == EMPTY:
 		return -1
 	return ch.hex_to_int()
@@ -89,10 +91,10 @@ func brick_at(index: int, x: int, y: int) -> int:
 
 ## 该关所有砖块：[{cell: Vector2i, type: int}]，cell 是 (x, y)。
 func bricks(index: int) -> Array:
-	var out := []
-	var rows_data := grid(index)
-	for y in rows_data.size():
-		var row: String = rows_data[y]
+	var out = []
+	var rowsData = grid(index)
+	for y in rowsData.size():
+		var row: String = rowsData[y]
 		for x in row.length():
 			if row[x] != EMPTY:
 				out.append({"cell": Vector2i(x, y), "type": row[x].hex_to_int()})
@@ -100,7 +102,7 @@ func bricks(index: int) -> Array:
 
 
 ## 格子左上角（原版像素坐标，未乘视口缩放）。
-static func cell_rect(x: int, y: int) -> Rect2:
+static func cellBox(x: int, y: int) -> Rect2:
 	return Rect2(ORIGIN + Vector2(x * CELL_SIZE.x, y * CELL_SIZE.y), CELL_SIZE)
 
 

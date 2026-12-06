@@ -1,0 +1,26 @@
+[gd_resource type="SpriteFrames" load_steps=6 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprite/beijing_a.png" id="tex_bg_0"]
+[ext_resource type="Texture2D" path="res://assets/sprite/beijing_b.png" id="tex_bg_1"]
+[ext_resource type="Texture2D" path="res://assets/sprite/beijing_c.png" id="tex_bg_2"]
+[ext_resource type="Texture2D" path="res://assets/sprite/beijing_d.png" id="tex_bg_3"]
+[ext_resource type="Texture2D" path="res://assets/sprite/beijing_e.png" id="tex_bg_4"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("tex_bg_0")}, {
+"duration": 1.0,
+"texture": ExtResource("tex_bg_1")}, {
+"duration": 1.0,
+"texture": ExtResource("tex_bg_2")}, {
+"duration": 1.0,
+"texture": ExtResource("tex_bg_3")}, {
+"duration": 1.0,
+"texture": ExtResource("tex_bg_4")
+}],
+"loop": false,
+"name": &"bg",
+"speed": 1.0
+}]

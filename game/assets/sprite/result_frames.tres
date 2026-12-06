@@ -1,0 +1,171 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://bhg63nxdtuo0h"]
+
+[ext_resource type="Texture2D" uid="uid://dsh7lialkyu5u" path="res://assets/sprite/result_win.png" id="tex_0"]
+[ext_resource type="Texture2D" uid="uid://b7cqg5h2l5m8b" path="res://assets/sprite/result_fail.png" id="tex_1"]
+
+[sub_resource type="AtlasTexture" id="atlas_fail_0"]
+atlas = ExtResource("tex_1")
+region = Rect2(0, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_1"]
+atlas = ExtResource("tex_1")
+region = Rect2(166, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_2"]
+atlas = ExtResource("tex_1")
+region = Rect2(332, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_3"]
+atlas = ExtResource("tex_1")
+region = Rect2(498, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_4"]
+atlas = ExtResource("tex_1")
+region = Rect2(664, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_5"]
+atlas = ExtResource("tex_1")
+region = Rect2(830, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_6"]
+atlas = ExtResource("tex_1")
+region = Rect2(996, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_7"]
+atlas = ExtResource("tex_1")
+region = Rect2(1162, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_8"]
+atlas = ExtResource("tex_1")
+region = Rect2(1328, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_9"]
+atlas = ExtResource("tex_1")
+region = Rect2(1494, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_fail_10"]
+atlas = ExtResource("tex_1")
+region = Rect2(1660, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_0"]
+atlas = ExtResource("tex_0")
+region = Rect2(0, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_1"]
+atlas = ExtResource("tex_0")
+region = Rect2(166, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_2"]
+atlas = ExtResource("tex_0")
+region = Rect2(332, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_3"]
+atlas = ExtResource("tex_0")
+region = Rect2(498, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_4"]
+atlas = ExtResource("tex_0")
+region = Rect2(664, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_5"]
+atlas = ExtResource("tex_0")
+region = Rect2(830, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_6"]
+atlas = ExtResource("tex_0")
+region = Rect2(996, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_7"]
+atlas = ExtResource("tex_0")
+region = Rect2(1162, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_8"]
+atlas = ExtResource("tex_0")
+region = Rect2(1328, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_9"]
+atlas = ExtResource("tex_0")
+region = Rect2(1494, 0, 166, 98)
+
+[sub_resource type="AtlasTexture" id="atlas_win_10"]
+atlas = ExtResource("tex_0")
+region = Rect2(1660, 0, 166, 98)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("atlas_fail_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_8")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_9")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_fail_10")
+}],
+"loop": 0,
+"name": &"fail",
+"speed": 15.625
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("atlas_win_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_8")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_9")
+}, {
+"duration": 1.0,
+"texture": SubResource("atlas_win_10")
+}],
+"loop": 0,
+"name": &"win",
+"speed": 15.625
+}]

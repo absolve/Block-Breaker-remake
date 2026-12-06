@@ -9,30 +9,38 @@ extends Node
 ## 以后想换成自己的像素 ttf，只改 `FONT_PATH` 一行，全工程一起生效。
 ## 留空 = 用引擎内置字体（Godot 4 自带一套 Noto Sans，中文靠系统 fallback）。
 
-const FONT_PATH := ""
+const FONT_PATH = ""
 
 ## 常用字号，避免各处散落魔法数字
-const SIZE_HUGE := 20     # 结局页 ALL CLEAR
-const SIZE_TITLE := 11
-const SIZE_BODY := 10
-const SIZE_SMALL := 9
-const SIZE_TINY := 8
+const SIZE_HUGE = 20     # 结局页 ALL CLEAR
+const SIZE_TITLE = 11
+const SIZE_BODY = 10
+const SIZE_SMALL = 9
+const SIZE_TINY = 8
 
-var _font: Font
+var cachedFont: Font
 
 
 func _ready() -> void:
-	_font = ThemeDB.fallback_font
+	cachedFont = ThemeDB.fallback_font
 	if FONT_PATH != "":
 		var f: Variant = load(FONT_PATH)
 		if f is Font:
-			_font = f
+			cachedFont = f
 		else:
 			push_warning("ui_font.gd: %s 载不进来，回退内置字体" % FONT_PATH)
 
 
 func font() -> Font:
 	# autoload 的 _ready 早于场景，但保险起见兜一层
-	if _font == null:
-		_font = ThemeDB.fallback_font
-	return _font
+	if cachedFont == null:
+		cachedFont = ThemeDB.fallback_font
+	return cachedFont
+
+
+## 把字体挂到 root 子树里所有 Label 上。
+## 节点本身在 `.tscn` 里摆，字体是运行期资源，只能在这里注入 —— 各页面 `_ready` 调一次即可。
+func applyTo(root: Node) -> void:
+	var f: Font = font()
+	for n in root.find_children("*", "Label", true, false):
+		(n as Label).add_theme_font_override("font", f)

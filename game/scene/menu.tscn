@@ -1,10 +1,200 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://b7fkico4sucsg"]
 
-[ext_resource type="Script" path="res://script/menu.gd" id="1_menu"]
-[ext_resource type="Script" path="res://script/screen_shot.gd" id="2_shot"]
+[ext_resource type="Script" uid="uid://bftx7hg4fnebp" path="res://script/menu.gd" id="1_menu"]
+[ext_resource type="Texture2D" uid="uid://dlarcstjmx22l" path="res://assets/sprite/splashbg.png" id="3_splash"]
+[ext_resource type="Texture2D" uid="uid://dgdc5dbq58f7t" path="res://assets/sprite/cdwz.png" id="4_cdwz"]
+[ext_resource type="Texture2D" uid="uid://bphkpmiub1eti" path="res://assets/sprite/jiantou.png" id="5_arrow"]
 
-[node name="Menu" type="Node2D"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hl"]
+bg_color = Color(1, 1, 1, 0.1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.85, 0.4, 0.9)
+
+[node name="Menu" type="Node2D" unique_id=1044062581]
+scale = Vector2(2, 2)
 script = ExtResource("1_menu")
 
-[node name="Shot" type="Node" parent="."]
-script = ExtResource("2_shot")
+[node name="Bg" type="ColorRect" parent="." unique_id=1757817185]
+offset_right = 240.0
+offset_bottom = 320.0
+color = Color(0.05, 0.05, 0.1, 1)
+
+[node name="Logo" type="Sprite2D" parent="." unique_id=1801937526]
+position = Vector2(0, 18)
+texture = ExtResource("3_splash")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 55, 240, 100)
+
+[node name="Hl" type="Panel" parent="." unique_id=2042098966]
+offset_left = 47.0
+offset_top = 115.0
+offset_right = 193.0
+offset_bottom = 134.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hl")
+
+[node name="Items" type="Node2D" parent="." unique_id=1573933594]
+
+[node name="Item0" type="Sprite2D" parent="Items" unique_id=1281135237]
+position = Vector2(57, 118)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 1, 126, 13)
+
+[node name="Item1" type="Sprite2D" parent="Items" unique_id=784068859]
+position = Vector2(57, 144)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 61, 126, 13)
+
+[node name="Item2" type="Sprite2D" parent="Items" unique_id=1562668687]
+position = Vector2(57, 170)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 16, 126, 13)
+
+[node name="Item3" type="Sprite2D" parent="Items" unique_id=2072557719]
+position = Vector2(57, 196)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 46, 126, 13)
+
+[node name="Item4" type="Sprite2D" parent="Items" unique_id=1535865648]
+position = Vector2(65, 222)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(8, 106, 51, 13)
+
+[node name="Item5" type="Sprite2D" parent="Items" unique_id=2037539310]
+position = Vector2(57, 248)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 91, 126, 13)
+
+[node name="SndOn" type="Sprite2D" parent="." unique_id=517270542]
+modulate = Color(0.6, 1, 0.6, 1)
+position = Vector2(121, 222)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(64, 106, 21, 13)
+
+[node name="SndOff" type="Sprite2D" parent="." unique_id=620774568]
+modulate = Color(1, 0.55, 0.55, 1)
+position = Vector2(146, 222)
+texture = ExtResource("4_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(89, 106, 30, 13)
+
+[node name="ArrowL" type="Sprite2D" parent="." unique_id=829429621]
+position = Vector2(31, 115)
+texture = ExtResource("5_arrow")
+centered = false
+
+[node name="ArrowR" type="Sprite2D" parent="." unique_id=1859535542]
+position = Vector2(193, 115)
+texture = ExtResource("5_arrow")
+centered = false
+flip_h = true
+
+[node name="Hint" type="Label" parent="." unique_id=1175053403]
+offset_top = 280.0
+offset_right = 240.0
+offset_bottom = 300.0
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 0.9)
+theme_override_font_sizes/font_size = 9
+text = "从第 1 关开始"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Volume" type="Node2D" parent="." unique_id=942021172]
+
+[node name="Vol0" type="ColorRect" parent="Volume" unique_id=1341664520]
+offset_left = 76.0
+offset_top = 270.0
+offset_right = 83.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol1" type="ColorRect" parent="Volume" unique_id=699700836]
+offset_left = 85.0
+offset_top = 270.0
+offset_right = 92.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol2" type="ColorRect" parent="Volume" unique_id=327526919]
+offset_left = 94.0
+offset_top = 270.0
+offset_right = 101.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol3" type="ColorRect" parent="Volume" unique_id=1704594443]
+offset_left = 103.0
+offset_top = 270.0
+offset_right = 110.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol4" type="ColorRect" parent="Volume" unique_id=627159695]
+offset_left = 112.0
+offset_top = 270.0
+offset_right = 119.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol5" type="ColorRect" parent="Volume" unique_id=108686174]
+offset_left = 121.0
+offset_top = 270.0
+offset_right = 128.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol6" type="ColorRect" parent="Volume" unique_id=694459380]
+offset_left = 130.0
+offset_top = 270.0
+offset_right = 137.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol7" type="ColorRect" parent="Volume" unique_id=1945058388]
+offset_left = 139.0
+offset_top = 270.0
+offset_right = 146.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol8" type="ColorRect" parent="Volume" unique_id=528233515]
+offset_left = 148.0
+offset_top = 270.0
+offset_right = 155.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Vol9" type="ColorRect" parent="Volume" unique_id=890904343]
+offset_left = 157.0
+offset_top = 270.0
+offset_right = 164.0
+offset_bottom = 277.0
+color = Color(1, 0.8, 0.33, 1)
+
+[node name="Tip" type="Label" parent="." unique_id=1996586179]
+offset_top = 301.0
+offset_right = 240.0
+offset_bottom = 317.0
+theme_override_colors/font_color = Color(0.75, 0.78, 0.9, 0.8)
+theme_override_font_sizes/font_size = 8
+text = "上下键选择   SPACE 确认   ESC 返回标题"
+horizontal_alignment = 1
+vertical_alignment = 1

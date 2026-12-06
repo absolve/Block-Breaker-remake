@@ -1,11 +1,30 @@
-[gd_scene load_steps=7 format=3 uid="uid://bbbreaker0game"]
+[gd_scene format=3 uid="uid://i3jx14iwmesi"]
 
-[ext_resource type="Script" path="res://script/game.gd" id="1_game"]
-[ext_resource type="Script" path="res://script/brick.gd" id="2_brick"]
-[ext_resource type="Script" path="res://script/ball.gd" id="3_ball"]
+[ext_resource type="Script" uid="uid://c3kj1347pj37b" path="res://script/game.gd" id="1_game"]
+[ext_resource type="Script" path="res://script/game_debug.gd" id="10_debug"]
+[ext_resource type="SpriteFrames" path="res://assets/sprite/bg_frames.tres" id="4_bg"]
+[ext_resource type="Texture2D" uid="uid://c3dhpipug07yd" path="res://assets/sprite/casing.png" id="5_casing"]
+[ext_resource type="Texture2D" uid="uid://crg4hrrm8op7x" path="res://assets/sprite/shuzi_a.png" id="6_digits_a"]
+[ext_resource type="Texture2D" uid="uid://b1c3rscxrvvl7" path="res://assets/sprite/shuzi_b.png" id="7_digits_b"]
+[ext_resource type="Texture2D" uid="uid://dfpjnfasvlq60" path="res://assets/sprite/shuzi_c.png" id="8_digits_c"]
+[ext_resource type="SpriteFrames" path="res://assets/sprite/result_frames.tres" id="9_result"]
+[ext_resource type="PackedScene" path="res://scene/paddle.tscn" id="11_paddle"]
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_paddle"]
-size = Vector2(88, 8)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hl"]
+bg_color = Color(1, 1, 1, 0.09)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.85, 0.4, 0.9)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_box"]
+bg_color = Color(0.08, 0.08, 0.14, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.55, 0.62, 0.9, 0.85)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
 size = Vector2(8, 320)
@@ -13,41 +32,294 @@ size = Vector2(8, 320)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
 size = Vector2(240, 8)
 
-[node name="Game" type="Node2D"]
+[node name="Game" type="Node2D" unique_id=1124628035]
 script = ExtResource("1_game")
 
-[node name="Bricks" type="Node2D" parent="."]
+[node name="Backdrop" type="ColorRect" parent="." unique_id=1060171631]
+z_index = -5
+offset_right = 240.0
+offset_bottom = 320.0
+color = Color(0.2, 0.2, 0.2, 1)
 
-[node name="Paddle" type="AnimatableBody2D" parent="."]
-position = Vector2(120, 240)
-z_index = 4
-sync_to_physics = false
+[node name="BgBase" type="ColorRect" parent="." unique_id=278728634]
+z_index = -4
+offset_left = 6.0
+offset_top = 23.0
+offset_right = 234.0
+offset_bottom = 297.0
+color = Color(0.290196, 0.6, 0.290196, 1)
+
+[node name="Bg" type="AnimatedSprite2D" parent="." unique_id=355759235]
+z_index = -3
+position = Vector2(6, 23)
+sprite_frames = ExtResource("4_bg")
+animation = &"bg"
+centered = false
+
+[node name="Casing" type="Sprite2D" parent="." unique_id=371849580]
+z_index = -2
+texture = ExtResource("5_casing")
+centered = false
+
+[node name="Bricks" type="Node2D" parent="." unique_id=1959118815]
+
+[node name="Items" type="Node2D" parent="." unique_id=93493531]
+z_index = 3
+
+[node name="Paddle" parent="." instance=ExtResource("11_paddle")]
+
+[node name="WallLeft" type="StaticBody2D" parent="." unique_id=1969863131]
+position = Vector2(2, 160)
 collision_layer = 4
 collision_mask = 0
 
-[node name="Shape" type="CollisionShape2D" parent="Paddle"]
-shape = SubResource("RectangleShape2D_paddle")
-
-[node name="WallLeft" type="StaticBody2D" parent="."]
-position = Vector2(-4, 160)
-collision_layer = 4
-collision_mask = 0
-
-[node name="Shape" type="CollisionShape2D" parent="WallLeft"]
+[node name="Shape" type="CollisionShape2D" parent="WallLeft" unique_id=1899760349]
 shape = SubResource("RectangleShape2D_wall_v")
 
-[node name="WallRight" type="StaticBody2D" parent="."]
-position = Vector2(244, 160)
+[node name="WallRight" type="StaticBody2D" parent="." unique_id=482245737]
+position = Vector2(238, 160)
 collision_layer = 4
 collision_mask = 0
 
-[node name="Shape" type="CollisionShape2D" parent="WallRight"]
+[node name="Shape" type="CollisionShape2D" parent="WallRight" unique_id=1657141504]
 shape = SubResource("RectangleShape2D_wall_v")
 
-[node name="WallTop" type="StaticBody2D" parent="."]
-position = Vector2(120, -4)
+[node name="WallTop" type="StaticBody2D" parent="." unique_id=1967275737]
+position = Vector2(120, 19)
 collision_layer = 4
 collision_mask = 0
 
-[node name="Shape" type="CollisionShape2D" parent="WallTop"]
+[node name="Shape" type="CollisionShape2D" parent="WallTop" unique_id=1434209265]
 shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="Hud" type="Node2D" parent="." unique_id=135278611]
+z_index = 10
+
+[node name="Lives" type="Sprite2D" parent="Hud" unique_id=812093476]
+position = Vector2(40, 8)
+texture = ExtResource("6_digits_a")
+centered = false
+region_enabled = true
+region_rect = Rect2(65, 0, 13, 14)
+
+[node name="Score0" type="Sprite2D" parent="Hud" unique_id=234739598]
+position = Vector2(70, 5)
+texture = ExtResource("7_digits_b")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 10, 12)
+
+[node name="Score1" type="Sprite2D" parent="Hud" unique_id=1854005866]
+position = Vector2(80, 5)
+texture = ExtResource("7_digits_b")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 10, 12)
+
+[node name="Score2" type="Sprite2D" parent="Hud" unique_id=1272136603]
+position = Vector2(90, 5)
+texture = ExtResource("7_digits_b")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 10, 12)
+
+[node name="Score3" type="Sprite2D" parent="Hud" unique_id=1101012517]
+position = Vector2(100, 5)
+texture = ExtResource("7_digits_b")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 10, 12)
+
+[node name="Score4" type="Sprite2D" parent="Hud" unique_id=977035286]
+position = Vector2(110, 5)
+texture = ExtResource("7_digits_b")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 10, 12)
+
+[node name="Level0" type="Sprite2D" parent="Hud" unique_id=905571010]
+position = Vector2(208, 5)
+texture = ExtResource("8_digits_c")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 13, 14)
+
+[node name="Level1" type="Sprite2D" parent="Hud" unique_id=771924442]
+position = Vector2(221, 5)
+texture = ExtResource("8_digits_c")
+centered = false
+region_enabled = true
+region_rect = Rect2(13, 0, 13, 14)
+
+[node name="Prompt" type="Label" parent="Hud" unique_id=1814898867]
+offset_left = 60.0
+offset_top = 246.0
+offset_right = 180.0
+offset_bottom = 266.0
+theme_override_colors/font_color = Color(0.984314, 0.74902, 0.141176, 1)
+theme_override_font_sizes/font_size = 8
+text = "SPACE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Result" type="Node2D" parent="." unique_id=644147401]
+visible = false
+z_index = 20
+
+[node name="Dim" type="ColorRect" parent="Result" unique_id=1567022301]
+offset_right = 240.0
+offset_bottom = 320.0
+color = Color(0.03, 0.02, 0.08, 0.25)
+
+[node name="ResultAnim" type="AnimatedSprite2D" parent="Result" unique_id=1463912718]
+visible = false
+modulate = Color(0.75, 0.75, 0.75, 1)
+position = Vector2(120, 108)
+sprite_frames = ExtResource("9_result")
+animation = &"win"
+
+[node name="Cleared" type="Label" parent="Result" unique_id=1155842193]
+offset_top = 30.0
+offset_right = 240.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(1, 0.878431, 0.4, 1)
+theme_override_font_sizes/font_size = 22
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Score" type="Label" parent="Result" unique_id=1951164227]
+offset_top = 66.0
+offset_right = 240.0
+offset_bottom = 84.0
+theme_override_colors/font_color = Color(0.847059, 0.784314, 1, 1)
+theme_override_font_sizes/font_size = 11
+text = "SCORE 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Stage" type="Label" parent="Result" unique_id=388462109]
+offset_top = 204.0
+offset_right = 240.0
+offset_bottom = 222.0
+theme_override_colors/font_color = Color(1, 0.549020, 0.941176, 1)
+theme_override_font_sizes/font_size = 11
+text = "STAGE 1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Hl" type="Panel" parent="Result" unique_id=984274641]
+offset_left = 46.0
+offset_top = 112.0
+offset_right = 194.0
+offset_bottom = 133.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hl")
+
+[node name="Opt0" type="Label" parent="Result" unique_id=2009218731]
+offset_top = 112.0
+offset_right = 240.0
+offset_bottom = 133.0
+theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+text = "NEXT STAGE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Opt1" type="Label" parent="Result" unique_id=1477236619]
+offset_top = 138.0
+offset_right = 240.0
+offset_bottom = 159.0
+theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+text = "QUIT"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Hint" type="Label" parent="Result" unique_id=1711971859]
+offset_top = 252.0
+offset_right = 240.0
+offset_bottom = 272.0
+theme_override_colors/font_color = Color(0.62, 0.6, 0.78, 0.95)
+theme_override_font_sizes/font_size = 9
+text = "上下键选择   SPACE 确认"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Pause" type="Node2D" parent="." unique_id=885600148]
+visible = false
+z_index = 30
+
+[node name="Dim" type="ColorRect" parent="Pause" unique_id=662451317]
+offset_right = 240.0
+offset_bottom = 320.0
+color = Color(0, 0, 0, 0.74)
+
+[node name="Box" type="Panel" parent="Pause" unique_id=1564382182]
+offset_left = 41.0
+offset_top = 98.0
+offset_right = 199.0
+offset_bottom = 210.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_box")
+
+[node name="Title" type="Label" parent="Pause" unique_id=1430079582]
+offset_top = 100.0
+offset_right = 240.0
+offset_bottom = 118.0
+theme_override_colors/font_color = Color(0.85, 0.9, 1, 0.95)
+theme_override_font_sizes/font_size = 11
+text = "PAUSE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Hl" type="Panel" parent="Pause" unique_id=511426892]
+offset_left = 49.0
+offset_top = 124.0
+offset_right = 191.0
+offset_bottom = 145.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hl")
+
+[node name="Opt0" type="Label" parent="Pause" unique_id=530076740]
+offset_left = 57.0
+offset_top = 125.0
+offset_right = 183.0
+offset_bottom = 146.0
+theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 10
+text = "CONTINUE GAME"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Opt1" type="Label" parent="Pause" unique_id=2080462205]
+offset_left = 57.0
+offset_top = 155.0
+offset_right = 183.0
+offset_bottom = 176.0
+theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 10
+text = "RESTART"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Opt2" type="Label" parent="Pause" unique_id=696820858]
+offset_left = 57.0
+offset_top = 185.0
+offset_right = 183.0
+offset_bottom = 206.0
+theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 10
+text = "QUIT"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Hint" type="Label" parent="Pause" unique_id=775661904]
+offset_top = 216.0
+offset_right = 240.0
+offset_bottom = 232.0
+theme_override_colors/font_color = Color(0.75, 0.88, 1, 0.95)
+theme_override_font_sizes/font_size = 9
+text = "继续游戏"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Debug" type="Node" parent="." unique_id=1758372931]
+script = ExtResource("10_debug")

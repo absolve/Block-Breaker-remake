@@ -7,13 +7,11 @@ extends Node2D
 ##   - 大 WIN 取 `chenggong.png` 底部 `#18 (0,207,116×46)`（粉白，同一张图里 #19 是橙红版）
 ##   - 飘落礼花取同一张图中段那 8 团彩色碎片 —— 结算动画组 3/4/5 用的就是这几块
 ##   - 文字按约定走 ttf（`shuzi_a..g` 点阵数字不接）
+##
+## 底色 / 大 WIN / 四行文字都在 `ending.tscn` 里；这里只跑礼花粒子和按键。
 
-const SCREEN := Vector2(240, 320)
-const TITLE_SCENE := "res://scene/title.tscn"
-const WIN_TEX := "res://assets/sprite/chenggong.png"
-
-## 粉白大 WIN（橙红版是 Rect2(116, 207, 116, 46)）
-const WIN_RECT := Rect2(0, 207, 116, 46)
+const TITLE_SCENE = "res://scene/title.tscn"
+const SCREEN = Vector2(240, 320)
 
 ## 8 团礼花碎片的源矩形，全部来自 chenggong.png
 const CONFETTI: Array[Rect2] = [
@@ -27,118 +25,95 @@ const CONFETTI: Array[Rect2] = [
 	Rect2(79, 112, 42, 45),
 ]
 
-const PARTICLE_COUNT := 54
-const BASE_SCALE := 0.6
+const PARTICLE_COUNT = 54
+const BASE_SCALE = 0.6
+
 
 var tex: Texture2D
-var _t := 0.0
-var _rng := RandomNumberGenerator.new()
-var _parts: Array = []
+var t = 0.0
+var rng = RandomNumberGenerator.new()
+var parts: Array = []
 
+@onready var winSprite: Sprite2D = $Win
+@onready var confetti: Node2D = $Confetti
+@onready var scoreLabel: Label = $Score
+@onready var pressLabel: Label = $Press
 
 func _ready() -> void:
-	scale = Vector2(2, 2)
-	tex = load(WIN_TEX) as Texture2D
-	if tex == null:
-		push_error("ending.gd: 缺少 %s" % WIN_TEX)
-	_rng.randomize()
+	UI.applyTo(self)
+	tex = winSprite.texture
+	scoreLabel.text = "TOTAL SCORE %d" % totalScore()
+	confetti.draw.connect(drawConfetti)
+	rng.randomize()
 	for i in PARTICLE_COUNT:
-		_parts.append(_new_part(true))
+		parts.append(newPart(true))
 
 
 ## anywhere=true 时撒满整屏（开局），false 时从顶部外侧重新落下来
-func _new_part(anywhere: bool) -> Dictionary:
+func newPart(anywhere: bool) -> Dictionary:
 	return {
-		"ri": _rng.randi_range(0, CONFETTI.size() - 1),
+		"ri": rng.randi_range(0, CONFETTI.size() - 1),
 		"p": Vector2(
-			_rng.randf_range(-12.0, SCREEN.x + 12.0),
-			_rng.randf_range(-SCREEN.y, SCREEN.y) if anywhere else _rng.randf_range(-46.0, -8.0)
+			rng.randf_range(-12.0, SCREEN.x + 12.0),
+			rng.randf_range(-SCREEN.y, SCREEN.y) if anywhere else rng.randf_range(-46.0, -8.0)
 		),
-		"v": Vector2(_rng.randf_range(-10.0, 10.0), _rng.randf_range(24.0, 64.0)),
-		"s": BASE_SCALE * _rng.randf_range(0.7, 1.2),
-		"a": _rng.randf_range(0.55, 1.0),
+		"v": Vector2(rng.randf_range(-10.0, 10.0), rng.randf_range(24.0, 64.0)),
+		"s": BASE_SCALE * rng.randf_range(0.7, 1.2),
+		"a": rng.randf_range(0.55, 1.0),
 	}
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	for i in _parts.size():
-		var q: Dictionary = _parts[i]
-		var p: Vector2 = q["p"]
-		var v: Vector2 = q["v"]
-		p += v * delta
-		if p.y > SCREEN.y + 40.0 or p.x < -60.0 or p.x > SCREEN.x + 60.0:
-			_parts[i] = _new_part(false)
-		else:
-			q["p"] = p
-	queue_redraw()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	# 进入本页那一次按键会顺带落进来，等一下再收
-	if _t < 0.5:
-		return
-	if event.is_action_pressed("launch") or event.is_action_pressed("pause") \
-			or event.is_action_pressed("ui_accept"):
-		get_viewport().set_input_as_handled()
-		_go_title()
-
-
-func _go_title() -> void:
-	var err := get_tree().change_scene_to_file(TITLE_SCENE)
-	if err != OK:
-		push_error("ending.gd: 打不开 %s (%d)" % [TITLE_SCENE, err])
-
-
 ## 所有已解锁关卡的最高分之和
-func _total_score() -> int:
+func totalScore() -> int:
 	if Save == null:
 		return 0
-	var sum := 0
+	var sum = 0
 	for v in Save.high:
 		if v > 0:
 			sum += v
 	return sum
 
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, SCREEN), Color("0b0713"))
+func _process(delta: float) -> void:
+	t += delta
+	for i in parts.size():
+		var q: Dictionary = parts[i]
+		var p: Vector2 = q["p"]
+		var v: Vector2 = q["v"]
+		p += v * delta
+		if p.y > SCREEN.y + 40.0 or p.x < -60.0 or p.x > SCREEN.x + 60.0:
+			parts[i] = newPart(false)
+		else:
+			q["p"] = p
+	pressLabel.visible = fmod(t, 1.2) < 0.8
+	confetti.queue_redraw()
 
-	# 礼花垫在字后面
-	if tex != null:
-		for q in _parts:
-			var r: Rect2 = CONFETTI[int(q["ri"])]
-			var s: float = q["s"]
-			var p: Vector2 = q["p"]
-			var size := r.size * s
-			draw_texture_rect_region(tex,
-				Rect2(p - size * 0.5, size), r,
-				Color(1, 1, 1, float(q["a"])))
 
-	if tex != null:
-		# 大 WIN：按 196 宽等比缩放，居中
-		var w := 196.0
-		var h := w * WIN_RECT.size.y / WIN_RECT.size.x
-		draw_texture_rect_region(tex, Rect2((SCREEN.x - w) * 0.5, 58.0, w, h), WIN_RECT)
+func _unhandled_input(event: InputEvent) -> void:
+	# 进入本页那一次按键会顺带落进来，等一下再收
+	if t < 0.5:
+		return
+	if event.is_action_pressed("launch") or event.is_action_pressed("pause") \
+			or event.is_action_pressed("ui_accept"):
+		get_viewport().set_input_as_handled()
+		goTitle()
 
-	var font := UI.font()
-	var title := "ALL CLEAR"
-	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-	draw_string(font, Vector2((SCREEN.x - tw) * 0.5, 158.0), title,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffe066"))
 
-	var cleared := "%d / %d STAGES" % [Save.LEVEL_COUNT, Save.LEVEL_COUNT]
-	var cw := font.get_string_size(cleared, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	draw_string(font, Vector2((SCREEN.x - cw) * 0.5, 184.0), cleared,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("cfc4ff"))
+func goTitle() -> void:
+	var err = get_tree().change_scene_to_file(TITLE_SCENE)
+	if err != OK:
+		push_error("ending.gd: 打不开 %s (%d)" % [TITLE_SCENE, err])
 
-	var sc := "TOTAL SCORE %d" % _total_score()
-	var sw := font.get_string_size(sc, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	draw_string(font, Vector2((SCREEN.x - sw) * 0.5, 204.0), sc,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff9ce8"))
 
-	if fmod(_t, 1.2) < 0.8:
-		var tip := "PRESS SPACE"
-		var ptw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-		draw_string(font, Vector2((SCREEN.x - ptw) * 0.5, 288.0), tip,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.72, 0.7, 0.86, 0.85))
+## 礼花画在独立图层上，这样它垫在大 WIN 和文字下面，又不受根节点绘制顺序影响。
+func drawConfetti() -> void:
+	if tex == null:
+		return
+	for q in parts:
+		var r: Rect2 = CONFETTI[int(q["ri"])]
+		var s: float = q["s"]
+		var p: Vector2 = q["p"]
+		var size = r.size * s
+		confetti.draw_texture_rect_region(tex,
+			Rect2(p - size * 0.5, size), r,
+			Color(1, 1, 1, float(q["a"])))

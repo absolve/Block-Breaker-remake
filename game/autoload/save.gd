@@ -13,103 +13,103 @@ extends Node
 
 signal changed
 
-const SAVE_PATH := "user://block_breaker.cfg"
-const LEVEL_COUNT := 51          # +0x37C
+const SAVE_PATH = "user://block_breaker.cfg"
+const LEVEL_COUNT = 51          # +0x37C
 
-var level := 0                   # +0x380
-var high: Array[int] = []        # +0x1E4 起那张表
-var sound_on := true             # +0xC5
+var level = 0              # +0x380
+var high: Array[int] = []  # +0x1E4 起那张表
+var soundOn = true         # +0xC5
 ## 音量（0.0 ~ 1.0，菜单里 11 档）。**原版没有这个**：只有 +0xC5 一个布尔开关，
 ## 所有音效固定 -6 dB、BGM 固定 -13 dB。这里加一条连续音量，属于补充功能。
-var volume := 1.0
+var volume = 1.0
 
 
 func _ready() -> void:
-	reset_progress()
-	load_from_disk()
+	resetProgress()
+	loadFromDisk()
 
 
 ## 全新存档：只有第 1 关可玩（高分为 0，其余 -1 = 锁）。
-func reset_progress() -> void:
+func resetProgress() -> void:
 	level = 0
 	high.clear()
 	for i in LEVEL_COUNT:
 		high.append(-1)
 	high[0] = 0
-	sound_on = true
+	soundOn = true
 	volume = 1.0
 	changed.emit()
 
 
 ## 当前音量对应的 dB 增益（0 档直接给 -80 dB 当静音）
-func vol_db() -> float:
+func volDb() -> float:
 	if volume <= 0.001:
 		return -80.0
 	return linear_to_db(volume)
 
 
 ## 按 0.1 一档设音量并立刻存盘
-func set_volume(v: float) -> void:
+func setVolume(v: float) -> void:
 	volume = clampf(snappedf(v, 0.1), 0.0, 1.0)
-	save_to_disk()
+	saveToDisk()
 	changed.emit()
 
 
-func is_unlocked(index: int) -> bool:
+func isUnlocked(index: int) -> bool:
 	if index < 0 or index >= LEVEL_COUNT:
 		return false
 	return high[index] >= 0
 
 
 ## 通关一关：记分数、解锁下一关、把游标推到下一关。
-func finish_level(index: int, score: int) -> void:
+func finishLevel(index: int, score: int) -> void:
 	if index >= 0 and index < LEVEL_COUNT and score > high[index]:
 		high[index] = score
 	if index + 1 < LEVEL_COUNT and high[index + 1] < 0:
 		high[index + 1] = 0
 	level = clampi(index + 1, 0, LEVEL_COUNT - 1)
-	save_to_disk()
+	saveToDisk()
 	changed.emit()
 
 
 ## 失败：什么也不解锁，只记一下最高分。
-func fail_level(index: int, score: int) -> void:
+func failLevel(index: int, score: int) -> void:
 	if index >= 0 and index < LEVEL_COUNT and score > high[index]:
 		high[index] = score
-	save_to_disk()
+	saveToDisk()
 	changed.emit()
 
 
-func best_of(index: int) -> int:
+func bestOf(index: int) -> int:
 	if index < 0 or index >= LEVEL_COUNT:
 		return -1
 	return high[index]
 
 
-func set_level(index: int) -> void:
+func setLevel(index: int) -> void:
 	level = clampi(index, 0, LEVEL_COUNT - 1)
 	changed.emit()
 
 
-func save_to_disk() -> void:
-	var cfg := ConfigFile.new()
+func saveToDisk() -> void:
+	var cfg = ConfigFile.new()
 	cfg.set_value("progress", "level", level)
 	cfg.set_value("progress", "high", high)
-	cfg.set_value("settings", "sound", sound_on)
+	cfg.set_value("settings", "sound", soundOn)
 	cfg.set_value("settings", "volume", volume)
-	var err := cfg.save(SAVE_PATH)
+	var err = cfg.save(SAVE_PATH)
 	if err != OK:
 		push_warning("Save: 写入失败 %s (%d)" % [SAVE_PATH, err])
 
 
-func load_from_disk() -> void:
-	var cfg := ConfigFile.new()
+func loadFromDisk() -> void:
+	var cfg = ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
 	if cfg.has_section_key("progress", "level"):
 		level = int(cfg.get_value("progress", "level"))
 	if cfg.has_section_key("settings", "sound"):
-		sound_on = bool(cfg.get_value("settings", "sound"))
+		soundOn = bool(cfg.get_value("settings", "sound"))
 	if cfg.has_section_key("settings", "volume"):
 		volume = clampf(float(cfg.get_value("settings", "volume")), 0.0, 1.0)
 	if cfg.has_section_key("progress", "high"):
