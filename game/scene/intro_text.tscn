@@ -1,0 +1,47 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://script/intro_text.gd" id="1_intro"]
+[ext_resource type="Texture2D" uid="uid://dgdc5dbq58f7t" path="res://assets/sprite/cdwz.png" id="2_cdwz"]
+[ext_resource type="Texture2D" uid="uid://dynfgcnbfgomc" path="res://assets/sprite/bjkuang_b.png" id="3_frame"]
+
+[node name="Intro" type="Node2D"]
+script = ExtResource("1_intro")
+
+[node name="Shade" type="Polygon2D" parent="."]
+color = Color(0, 0, 0, 0.5)
+polygon = PackedVector2Array(30, 108, 210, 108, 210, 197, 30, 197)
+
+[node name="FrameL" type="Sprite2D" parent="."]
+position = Vector2(30, 108)
+texture = ExtResource("3_frame")
+centered = false
+
+[node name="FrameR" type="Sprite2D" parent="."]
+position = Vector2(120, 108)
+texture = ExtResource("3_frame")
+centered = false
+
+[node name="Start" type="Sprite2D" parent="."]
+position = Vector2(57, 125)
+texture = ExtResource("2_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 1, 126, 13)
+
+[node name="Level" type="Sprite2D" parent="."]
+position = Vector2(50, 165)
+texture = ExtResource("2_cdwz")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 16, 126, 13)
+
+[node name="Num" type="Label" parent="."]
+offset_left = 146.0
+offset_top = 163.0
+offset_right = 196.0
+offset_bottom = 183.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 13
+text = "1"

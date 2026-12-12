@@ -13,8 +13,15 @@ extends Node
 
 signal changed
 
-const SAVE_PATH = "user://block_breaker.cfg"
+const SAVE_NAME = "block_breaker.cfg"
+const USER_SAVE_PATH = "user://" + SAVE_NAME
 const LEVEL_COUNT = 51          # +0x37C
+
+## 真实落盘路径。编辑器里走 `user://`（Windows 上是
+## `%APPDATA%\Godot\app_userdata\Block Breaker Remake\`）；
+## 导出的 exe 放在可执行文件同目录，整个文件夹拷走就带着存档和设置。
+## exe 目录不可写（例如装在 Program Files）时自动回退到 `user://`。
+var SAVE_PATH: String = USER_SAVE_PATH
 
 var level = 0              # +0x380
 var high: Array[int] = []  # +0x1E4 起那张表
@@ -22,11 +29,36 @@ var soundOn = true         # +0xC5
 ## 音量（0.0 ~ 1.0，菜单里 11 档）。**原版没有这个**：只有 +0xC5 一个布尔开关，
 ## 所有音效固定 -6 dB、BGM 固定 -13 dB。这里加一条连续音量，属于补充功能。
 var volume = 1.0
+## 界面语言（`zh` / `en`）。同样原版没有，由 `I18n` 读写。
+var lang = "zh"
 
 
 func _ready() -> void:
+	SAVE_PATH = resolveSavePath()
+	if not OS.has_feature("editor"):
+		print("[save] 存档路径 %s" % SAVE_PATH)
 	resetProgress()
 	loadFromDisk()
+
+
+## 决定存档存哪儿：编辑器用 user://，导出的可执行文件用 exe 同目录。
+func resolveSavePath() -> String:
+	if OS.has_feature("editor"):
+		return USER_SAVE_PATH
+	var dir = OS.get_executable_path().get_base_dir()
+	if dir.is_empty():
+		return USER_SAVE_PATH
+	var abs = dir.path_join(SAVE_NAME)
+	# 用一个临时文件探一下目录能不能写（直接拿存档本身试会清掉进度）
+	var probePath = abs + ".probe"
+	var probe = FileAccess.open(probePath, FileAccess.WRITE)
+	if probe == null:
+		push_warning("Save: exe 目录不可写（%s，err=%d），回退到 %s"
+			% [abs, FileAccess.get_open_error(), USER_SAVE_PATH])
+		return USER_SAVE_PATH
+	probe.close()
+	DirAccess.remove_absolute(probePath)
+	return abs
 
 
 ## 全新存档：只有第 1 关可玩（高分为 0，其余 -1 = 锁）。
@@ -38,6 +70,7 @@ func resetProgress() -> void:
 	high[0] = 0
 	soundOn = true
 	volume = 1.0
+	lang = "zh"
 	changed.emit()
 
 
@@ -86,8 +119,10 @@ func bestOf(index: int) -> int:
 	return high[index]
 
 
+## 选关页 / 菜单 START 改游标时立刻落盘，免得选完关直接退出又跳回旧关。
 func setLevel(index: int) -> void:
 	level = clampi(index, 0, LEVEL_COUNT - 1)
+	saveToDisk()
 	changed.emit()
 
 
@@ -97,6 +132,7 @@ func saveToDisk() -> void:
 	cfg.set_value("progress", "high", high)
 	cfg.set_value("settings", "sound", soundOn)
 	cfg.set_value("settings", "volume", volume)
+	cfg.set_value("settings", "lang", lang)
 	var err = cfg.save(SAVE_PATH)
 	if err != OK:
 		push_warning("Save: 写入失败 %s (%d)" % [SAVE_PATH, err])
@@ -112,6 +148,8 @@ func loadFromDisk() -> void:
 		soundOn = bool(cfg.get_value("settings", "sound"))
 	if cfg.has_section_key("settings", "volume"):
 		volume = clampf(float(cfg.get_value("settings", "volume")), 0.0, 1.0)
+	if cfg.has_section_key("settings", "lang"):
+		lang = str(cfg.get_value("settings", "lang"))
 	if cfg.has_section_key("progress", "high"):
 		var raw: Variant = cfg.get_value("progress", "high")
 		if raw is Array:

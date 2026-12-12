@@ -4,7 +4,6 @@
 [ext_resource type="Texture2D" path="res://assets/sprite/chenggong.png" id="3_win"]
 
 [node name="Ending" type="Node2D"]
-scale = Vector2(2, 2)
 script = ExtResource("1_ending")
 
 [node name="Bg" type="ColorRect" parent="."]

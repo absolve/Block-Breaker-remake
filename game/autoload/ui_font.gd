@@ -8,8 +8,10 @@ extends Node
 ##
 ## 以后想换成自己的像素 ttf，只改 `FONT_PATH` 一行，全工程一起生效。
 ## 留空 = 用引擎内置字体（Godot 4 自带一套 Noto Sans，中文靠系统 fallback）。
+##
+## 当前字体：阿里巴巴普惠体 3.0 85 Bold（免费商用），来自 BoxHead 重制工程，文件名不改。
 
-const FONT_PATH = ""
+const FONT_PATH = "res://assets/font/AlibabaPuHuiTi-3-85-Bold.ttf"
 
 ## 常用字号，避免各处散落魔法数字
 const SIZE_HUGE = 20     # 结局页 ALL CLEAR

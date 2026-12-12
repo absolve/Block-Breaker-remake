@@ -7,52 +7,48 @@ extends Node2D
 ##   +0x354   字体对象，4 项菜单文字都用它画（居中，x = (240-w)/2）
 ##   +0x364   选中高亮框，y = 75 + 32 * 光标
 ##   +0xFA0   光标，0..3，上下键移动（bit0/bit2 上、bit1/bit3 下）
-##   确认键 0x10 分四路：0 → new_level；1 → 关卡 +1 续玩；2 → +0xC5 ^= 1 音效；3 → 存高分后进状态 14
 ##
-## 文字这里没有走 str.bin，而是直接从 cdwz.s3dtex 那张「8 行菜单文字」里按行切 ——
-## 它是同一套字模，切出来跟原版像素一致，省掉解 str.bin 这一步（见 docs 第 8 节）。
+## 原版菜单文字是从 `cdwz.s3dtex` 那张「8 行菜单文字」里按行切的点阵图。
+## 重制改成 `Label`（走 `UI` 的 ttf）有两个原因：一是跟暂停页 / 结算页统一，
+## 二是点阵图没法跟着语言变 —— 切中文时字必须现画。文案全部来自 `lang/lang.csv`。
 ##
-## 底图 / logo / 6 个文字段 / 高亮框 / 箭头 / 说明 / 音量条 / 底部提示全部是 `menu.tscn` 的节点，
-## 这里只负责光标引起的**状态**（亮度、位置、显隐），不建任何节点。
+## 原版只有 4 项（START / CONTINUE / SOUND / QUIT），这里补 LEVEL / HELP / LANGUAGE 三项。
+##
+## 底图 / logo / 7 个菜单项 / 高亮框 / 说明 / 音量条 / 底部提示全部是 `menu.tscn`
+## 的节点，这里只负责光标引起的**状态**（文字、亮度、位置、显隐），不建任何节点。
 
 const SELECT_SCENE = "res://scene/select.tscn"
 const GAME_SCENE = "res://scene/game.tscn"
 const HELP_SCENE = "res://scene/help.tscn"
 
-const MENU_Y0 = 118.0
-const MENU_DY = 26.0
+const MENU_Y0 = 112.0            # 第 0 项 Label 的顶边（与 `menu.tscn` 里 Item0 一致）
+const MENU_DY = 22.0             # 行距
 
-# 菜单项 → cdwz 行号。行 0=START 1=LEVEL 3=HELP 4=CONTINUE GAME 6=QUIT 7=SOUND ON OFF
-# 原版只有 4 项（START / CONTINUE / SOUND / QUIT，+0xFA0 上限 3），没有选关和帮助入口；
-# 这里补 LEVEL / HELP 两项，见 docs 3.6 的偏离说明。顺序照原版：START / CONTINUE 在前。
+# 菜单项 → `lang.csv` 里的 key；hint 是底部那行说明的 key
 const ITEMS = [
-	{"row": 0, "hint": "从第 1 关开始"},
-	{"row": 4, "hint": "接着上次的进度"},
-	{"row": 1, "hint": "选关"},
-	{"row": 3, "hint": "操作说明"},
-	{"row": 7, "hint": "开 / 关音效"},
-	{"row": 6, "hint": "退出游戏"},
+	{"key": "menu.start", "hint": "menu.hint.start"},
+	{"key": "menu.continue", "hint": "menu.hint.continue"},
+	{"key": "menu.level", "hint": "menu.hint.level"},
+	{"key": "menu.help", "hint": "menu.hint.help"},
+	{"key": "menu.sound", "hint": "menu.hint.sound"},
+	{"key": "menu.language", "hint": "menu.hint.language"},
+	{"key": "menu.quit", "hint": "menu.hint.quit"},
 ]
 const LEVEL_INDEX = 2
 const HELP_INDEX = 3
 const SOUND_INDEX = 4
-const QUIT_INDEX = 5
+const LANG_INDEX = 5
+const QUIT_INDEX = 6
 
-const DIM = 0.55                 # 未选中项的亮度
+const DIM = 0.8                  # 未选中项的亮度（ttf 比原版点阵细，太暗会看不清）
 
 
 var cursor = 0
-var t = 0.0
 
-@onready var itemSprites: Array[Sprite2D] = [
-	$Items/Item0, $Items/Item1, $Items/Item2, $Items/Item3, $Items/Item4, $Items/Item5,
-]
+@onready var itemLabels: Array = $Items.get_children()
 @onready var hl: Panel = $Hl
-@onready var arrowL: Sprite2D = $ArrowL
-@onready var arrowR: Sprite2D = $ArrowR
-@onready var sndOn: Sprite2D = $SndOn
-@onready var sndOff: Sprite2D = $SndOff
 @onready var hintLabel: Label = $Hint
+@onready var tipLabel: Label = $Tip
 @onready var volCells: Array = $Volume.get_children()
 
 func _ready() -> void:
@@ -61,29 +57,49 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menusel="):
 			cursor = clampi(int(a.get_slice("=", 1)), 0, ITEMS.size() - 1)
+	# 切语言后整页重取一遍字
+	I18n.languageChanged.connect(func(_lang: String) -> void: refresh())
 	refresh()
 
 
-## 把光标状态刷到节点上：亮度、高亮框与箭头的位置、说明文字、音量条。
+## 第 i 项当前该显示的文字。SOUND / LANGUAGE 带状态后缀，其余直接取表。
+func itemText(i: int) -> String:
+	if i == SOUND_INDEX:
+		var on: String = "menu.on" if Save.soundOn else "menu.off"
+		return "%s  %s" % [I18n.t("menu.sound"), I18n.t(on)]
+	if i == LANG_INDEX:
+		return "%s  %s" % [I18n.t("menu.language"), I18n.langName()]
+	return I18n.t(ITEMS[i]["key"])
+
+
+## 把光标状态刷到节点上：文字、亮度、高亮框与箭头的位置、说明、音量条。
 func refresh() -> void:
-	for i in itemSprites.size():
+	for i in itemLabels.size():
+		var l: Label = itemLabels[i]
+		var txt: String = itemText(i)
+		if l.text != txt:
+			l.text = txt
 		var v: float = 1.0 if i == cursor else DIM
-		itemSprites[i].modulate = Color(v, v, v, 1)
-	var y = MENU_Y0 + MENU_DY * cursor - 3.0
-	hl.position.y = y
-	arrowL.position.y = y
-	arrowR.position.y = y
-	sndOn.visible = Save.soundOn
-	sndOff.visible = not Save.soundOn
+		l.modulate = Color(v, v, v, 1)
+	# 行顶 = 这一项 Label 的上边（Item0 是 112，高 18）。高亮框高 19，压 0.5 与文字同心。
+	# 光标只有这一个盒子指示（2026-12-12 按要求去掉左右箭头），三页（菜单/暂停/结算）一致。
+	var rowTop: float = MENU_Y0 + MENU_DY * cursor
+	hl.position.y = rowTop - 0.5
 	refreshHint()
 	refreshVolume()
 
 
 func refreshHint() -> void:
+	var txt: String
 	if cursor == SOUND_INDEX:
-		hintLabel.text = "← → 调节音量（%d / 10）" % int(round(Save.volume * 10.0))
+		txt = I18n.t("menu.volume", [int(round(Save.volume * 10.0))])
 	else:
-		hintLabel.text = ITEMS[cursor]["hint"]
+		txt = I18n.t(ITEMS[cursor]["hint"])
+	if hintLabel.text != txt:
+		hintLabel.text = txt
+	var tip: String = I18n.t("menu.tip")
+	if tipLabel.text != tip:
+		tipLabel.text = tip
 
 
 ## 音量条：10 格，只在选中 SOUND 时出现；关音效时整条变灰。
@@ -92,7 +108,8 @@ func refreshVolume() -> void:
 	var lvl = int(round(Save.volume * 10.0))
 	for i in volCells.size():
 		var c: ColorRect = volCells[i]
-		c.visible = s
+		if c.visible != s:
+			c.visible = s
 		if not s:
 			continue
 		var onCell = i < lvl
@@ -101,7 +118,8 @@ func refreshVolume() -> void:
 			col = Color(0.45, 0.45, 0.5, 0.85) if onCell else Color(1, 1, 1, 0.1)
 		elif not onCell:
 			col = Color(1, 1, 1, 0.18)
-		c.color = col
+		if c.color != col:
+			c.color = col
 
 
 func confirm() -> void:
@@ -117,6 +135,8 @@ func confirm() -> void:
 	elif cursor == SOUND_INDEX:
 		Save.soundOn = not Save.soundOn
 		Save.saveToDisk()
+	elif cursor == LANG_INDEX:              # 空格也当「切下一个语言」
+		I18n.toggleLang()
 	elif cursor == QUIT_INDEX:
 		get_tree().quit()
 
@@ -127,8 +147,7 @@ func go(path: String) -> void:
 		push_error("menu.gd: 打不开 %s (%d)" % [path, err])
 
 
-func _process(delta: float) -> void:
-	t += delta
+func _process(_delta: float) -> void:
 	var up = Input.is_action_just_pressed("ui_up")
 	var down = Input.is_action_just_pressed("ui_down")
 	if cursor == SOUND_INDEX:
@@ -140,6 +159,14 @@ func _process(delta: float) -> void:
 		elif up:
 			cursor = wrapi(cursor - 1, 0, ITEMS.size())
 		elif down:
+			cursor = wrapi(cursor + 1, 0, ITEMS.size())
+	elif cursor == LANG_INDEX:
+		# 停在 LANGUAGE 行时：左右切语言
+		if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right"):
+			I18n.toggleLang()
+		elif up or Input.is_action_just_pressed("move_left"):
+			cursor = wrapi(cursor - 1, 0, ITEMS.size())
+		elif down or Input.is_action_just_pressed("move_right"):
 			cursor = wrapi(cursor + 1, 0, ITEMS.size())
 	elif up or Input.is_action_just_pressed("move_left"):
 		cursor = wrapi(cursor - 1, 0, ITEMS.size())

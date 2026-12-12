@@ -15,9 +15,12 @@ const HINT_BLINK = 0.55          # 秒；亮 0.55 灭 0.35
 var t = 0.0
 
 @onready var press: Label = $Press
+@onready var build: Label = $Build
 
 func _ready() -> void:
 	UI.applyTo(self)
+	press.text = I18n.t("title.press")
+	build.text = I18n.t("title.build")
 
 
 func _process(delta: float) -> void:

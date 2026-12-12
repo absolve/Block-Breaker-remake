@@ -4,7 +4,6 @@
 [ext_resource type="Texture2D" path="res://assets/sprite/splashbg.png" id="3_splash"]
 
 [node name="Title" type="Node2D"]
-scale = Vector2(2, 2)
 script = ExtResource("1_title")
 
 [node name="Bg" type="Sprite2D" parent="."]

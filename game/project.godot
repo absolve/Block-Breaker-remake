@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Block Breaker Remake"
-config/description="原版《Block Breaker》的非商业重制（学习研究用），竖屏 240x320 按 2 倍放大"
+config/description="原版《Block Breaker》的非商业重制（学习研究用），逻辑分辨率 240x320（原版设计尺寸），窗口默认 480x640 由 stretch 放大"
 config/version="0.9.0"
 run/main_scene="res://scene/title.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -24,6 +24,7 @@ config/product_name="Block Breaker Remake"
 [autoload]
 
 Save="*res://autoload/save.gd"
+I18n="*res://autoload/i18n.gd"
 Bgm="*res://autoload/bgm.gd"
 UI="*res://autoload/ui_font.gd"
 Sfx="*res://autoload/sfx_manager.gd"
@@ -31,9 +32,20 @@ Shot="*res://autoload/screen_shot.gd"
 
 [display]
 
-window/size/viewport_width=480
-window/size/viewport_height=640
+window/size/viewport_width=240
+window/size/viewport_height=320
+window/size/window_width_override=480
+window/size/window_height_override=640
 window/stretch/mode="viewport"
+window/stretch/scale_mode="integer"
+
+[importer_defaults]
+
+texture={
+"compress/mode": 0,
+"detect_3d/compress_to": 0,
+"mipmaps/generate": false
+}
 
 [input]
 
@@ -65,6 +77,12 @@ pause={
 , Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":6,"pressure":0.0,"pressed":false,"script":null)
 ]
 }
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://lang/lang.en.translation", "res://lang/lang.zh.translation")
+locale/test="zh"
+locale/fallback="zh"
 
 [layer_names]
 

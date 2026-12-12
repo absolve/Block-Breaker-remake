@@ -14,17 +14,12 @@ extends Node2D
 ## 为什么不用 RigidBody2D：它会自己算反弹、带摩擦和旋转，原版那套数值就失效了。
 ## 为什么不用 Area2D：它只报「重叠了」，不报接触点和法线，还得自己再判方向。
 ##
-## 坐标系：整个场景按**原版像素**画（240×320），根节点 scale = 2 交给 480×640 的视口。
+## 坐标系：整个场景按**原版像素**画（240×320），由 project.godot 的 stretch 交给 480×640 窗口。
 ##
 ## 关于速度单位：原版 `ball_set_speed(ball, dir, 0x1300, 0xA00)` 传的是 8.8 定点的
-## (19.0, 10.0)，单位是**像素 / 原版帧**。原版一帧多久？
-## `set_frame_interval(0x40)` 的参数是**毫秒**，即 64 ms/帧 → 15.625 fps。
-##
-## 这一点很关键：早先按「64 fps」理解，球的位移被砍成 1/8，而挡板那边用的是另一套
-## 经验系数（上限 420），两边尺度不一致，实测就是"挡板飞快、球在爬"。
-##
-## 现在统一：所有原版速度（px/帧）都乘 `ORIG_FPS` 换成 px/s。
-## 校验比例：球 vy=10、挡板上限 33.4 px/帧 → 10/33.4 = 0.30，换算后 156/522 仍是 0.30。
+## (19.0, 10.0)，单位是**像素 / 原版帧**；`set_frame_interval(0x40)` 的参数是毫秒，
+## 即 64 ms/帧 → 15.625 fps。所有原版速度都已经**一次性折算成 px/s 写死**（不再保留
+## `× ORIG_FPS` 的乘法，改一个数就是改一个数），下面每个常量后面都标了原版的 px/帧。
 
 signal levelCleared(index: int)
 
@@ -34,13 +29,12 @@ const SELECT_SCENE = "res://scene/select.tscn"
 const ENDING_SCENE = "res://scene/ending.tscn"       # 全通关结局页（原版没有，属补充）
 const BRICK_TEX = "res://assets/sprite/brick.png"    # 图集：砖块本体在第 0 行，19×10 一格
 const BALL_SCENE = preload("res://scene/ball.tscn")  # 一颗球的节点结构（形状/层/贴图都在场景里）
-# 挡板本身是独立场景 `scene/paddle.tscn`；这里 preload 只是借它的脚本当**类型注解**，
-# 不依赖 `.godot` 的全局类缓存 —— 缓存还没收录 class_name Paddle 时（新 clone / 清过
-# .godot / 刚新建脚本）直接写 `Paddle` 会让整个 game.gd 解析失败。
+# 只借 `paddle.gd` 当类型注解，**别改成 `Paddle`**：`.godot` 的全局类缓存还没收录
+# `class_name Paddle` 时（新 clone / 清过 .godot），整个 game.gd 会解析失败。
 const PADDLE_SCRIPT = preload("res://script/paddle.gd")
 
 # 挡板本体整个搬进了 `scene/paddle.tscn`：三段贴图（左帽/中段/右帽）、三档宽度、
-# 移动加速度、掉球下沉 + 爆炸环全在 `paddle.gd`。这里只留几个「对局规则」用得到的常量。
+# 移动加速度、掉球下沉 + 爆炸环全在 `paddle.gd`。这里只留对局规则用得到的常量。
 
 # 帧表（brick.bin / ball.bin / racket.bin / item.bin / sucessful.bin / failed.bin 解析结果，
 # 见 tools/bin_table.py）
@@ -80,9 +74,8 @@ const BALL_R = 5.0                    # ball->+0x18 ≈ 5
 const FIELD_LEFT = 6.0
 const FIELD_RIGHT = 234.0
 
-# --- 原版运动参数 ---
+# --- 运动参数（全部 px/s，已经是重制自己的数值）---
 const FRAME_HZ = 64.0    # 重制自己的物理 tick（project.godot），只用于计时/自检
-const ORIG_FPS = 15.625  # 原版 1000/64ms，原版「px/帧」→ px/s 的换算系数
 
 # --- 道具（原版 20 槽 × 12 字节：type / x / y，x==0 表示空槽）---
 # 原版 0x80A094CC 生成 / 0x80A09514 删除 / 0x80A09534 绘制，全部按 i*12 步进；
@@ -102,18 +95,17 @@ const ITEM_SCENE = preload("res://scene/item.tscn")   # 道具是独立场景，
 # 中档 52 正好等于 racket.bin 里「左 16 + 中 20 + 右 16」三段的原始总宽。
 # 表本身已搬进 `paddle.gd`（W_STEPS），这里只留档位默认值给重开/换关调用。
 const PADDLE_LEVEL_DEFAULT = 1            # 原版构造函数里 ctx->+0x34 初值就是 1（中档 52）
-const PADDLE_VMAX_STEP = 11.5 * ORIG_FPS  # 原版 +0x28 每次 ±0xB86(2950) = 11.5 px/帧 → 180
-const PADDLE_VMAX_MIN = 17.8 * ORIG_FPS   # 下限 0x11C6(4550) = 17.8 px/帧 → 278
-const PADDLE_VMAX_MAX = 33.4 * ORIG_FPS   # 上限 0x2166(8550) = 33.4 px/帧 → 522
+const PADDLE_VMAX_STEP = 179.6875         # 原版 11.5 px/帧 × 15.625 → 179.7 px/s（道具 1/11 每次加减）
+const PADDLE_VMAX_MIN = 278.125           # 原版 17.8 px/帧 × 15.625 → 278.1 px/s
+# 上限**不在这里定义**：统一取 `paddle.gd` 的 V_MAX（见 resetItems / 道具 1 两处），
+# 否则改 paddle.gd 的 V_MAX 会被这里覆盖掉，看着像「改了没反应」。
 const BALL_SPEED_STEP = 0.133             # 原版 +0x1C 每次 ±0x154
 const BALL_SPEED_MIN = 0.6
 const BALL_SPEED_MAX = 1.6
 const ITEM_BOOST_TIME = 7.5           # type 4：+0x1500 = 15，每 500ms 减 1
 
-const BALL_VY = 10.0 * ORIG_FPS                 # 0xA00 = 10.0 px/帧 → 156.25 px/s
-const BALL_VX_MAX = 20.0 * ORIG_FPS             # 发射角归一化后 vx 上限 = 2×vy
-# 挡板的速度上限（原版 +0x28，档位起步/加速度/三档宽度都在 `paddle.gd`）见下面的
-# PADDLE_VMAX_MAX：道具 12/13 加减、换关重开都拿它当默认值。
+const BALL_VY = 156.25                          # 原版 0xA00 = 10.0 px/帧 → 156.25 px/s（64 Hz 每帧 2.44 px）
+const BALL_VX_MAX = 312.5                       # 原版 20.0 px/帧；发射角归一化后 vx 上限 = 2×vy
 
 # 掉光球后的挡板演出（下沉 18px + 6 帧爆炸环，11 帧收尾）整个在 `paddle.gd`：
 # `beginDie()` / `stepDie(delta)` / `endDie()`，帧表和锚点都跟绘制代码放在一起。
@@ -177,18 +169,14 @@ const RESULT_HOLD = 0.75       # 结算动画放完后多久才接受按键（�
 # Hl / Opt0 / Opt1 / Hint），脚本只负责填字、挪高亮框、按状态切显隐。
 const RESULT_ROW_TOP = 112.0   # Opt0 的顶边（Hl 跟着它走）
 const RESULT_ROW_STEP = 26.0
-# 开场提示（drawIntro）还要从 cdwz 裁字，这里是那 8 行菜单文字的行高
-const CDWZ_ROW_H = 15.0
-const RESULT_TEXT_W = 126.0
 
 # --- 暂停页（原版菜单，`bzwz.png` 里写的 "Open Menu — Play Key"）---
 # 三项一直是原版 cdwz 第 4/5/6 行（CONTINUE GAME / RESTART / QUIT），
 # 现在换成场景里的 Label + 一行中文说明，位置写在 `game.tscn` 的 Pause 子树里。
-const CDWZ_TEX = "res://assets/sprite/cdwz.png"
 const PAUSE_ITEMS = [
-	{"text": "CONTINUE GAME", "hint": "继续游戏"},
-	{"text": "RESTART", "hint": "重打本关，当前分数保留"},
-	{"text": "QUIT", "hint": "放弃本关，回选关"},
+	{"text": "game.pause.continue", "hint": "game.pause.hint.continue"},
+	{"text": "game.pause.restart", "hint": "game.pause.hint.restart"},
+	{"text": "game.pause.quit", "hint": "game.pause.hint.quit"},
 ]
 const PAUSE_ROW_TOP = 125.0    # Opt0 的顶边（Hl 跟着它走）
 const PAUSE_DY = 30.0
@@ -197,26 +185,6 @@ const PAUSE_DY = 30.0
 const DIGIT_A = Vector2(13, 14)     # shuzi_a：命数，橙
 const DIGIT_B = Vector2(10, 12)     # shuzi_b：分数，绿
 const DIGIT_C = Vector2(13, 14)     # shuzi_c：关号，青
-
-# --- 关卡开场提示（原版状态 5 绘制尾部 0x80A062A0..0x80A06388）---
-# 计时器 +0xFAC 初值 0x20 = 32 帧（15.625 帧/秒 ≈ 2.05 秒），>0 才画；
-# 进场（含过关进下一关）时由 sub_80A0773C / 装载函数写回 32。
-# 两行文字都从 cdwz.png 裁，源行 x 偏移是原版 sub_80A0BE5C 传的参数：
-#   行 0 START：源 x=7  → 等效整行左移 7 后画在 (70, 125)
-#   行 1 LEVEL：源 x=16 → 左移 16 给关号腾位置，画在 (70, 165)
-# 关号用 9×9 小数字（sub_80A06AB0 的 a2=4 → 句柄 +0x310），从 x=150 逐位左对齐。
-const INTRO_FRAMES = 32
-const INTRO_SECONDS = INTRO_FRAMES / ORIG_FPS   # 32 / 15.625 ≈ 2.05 秒
-const INTRO_TEXT_X = 70.0
-const INTRO_START_Y = 125.0
-const INTRO_LEVEL_Y = 165.0
-const INTRO_START_DX = 7.0      # START 行的左移量（原版源 x=7）
-const INTRO_LEVEL_DX = 16.0     # LEVEL 行的左移量（原版源 x=16）
-const INTRO_NUM_X = 150.0       # 关号起始 x，紧接在 LEVEL 后面
-const INTRO_ROW_START = 0       # cdwz 第 0 行 = START
-const INTRO_ROW_LEVEL = 1       # cdwz 第 1 行 = LEVEL
-const DIGIT_SMALL = Vector2(9, 9)                      # shuzi_f：9×9 白数字
-const DIGIT_SMALL_TEX = "res://assets/sprite/shuzi_f.png"
 
 
 var ball: Ball = null        # 0 号球（物理上不再挂在场景里，全部代码创建）
@@ -237,9 +205,6 @@ var brickRects: Array[Rect2] = []  # 类型 → 图集矩形（brick.bin 的 68 
 var fxFrames: Array = []           # 组号 → {rect, off}（碎裂爆炸帧，组 12 起）
 var fxAnims: Array = []            # 变体号 → 组号序列（brick.bin 末尾那 6 套）
 var pauseCursor = 0
-var cdwzTex: Texture2D
-var introDigitTex: Texture2D   # 开场提示里的 9×9 关号数字（shuzi_f）
-var introT = 0.0               # 原版 +0xFAC：开场提示剩余时间（秒），>0 才画
 var fx: BrickFx
 var bricksTotal = 0
 
@@ -267,7 +232,7 @@ var suppressDrops = false    # --item=N 时置真：关卡自带的掉落先别�
 @onready var overlay: Node2D = $Result         # 结算层，z_index 最高
 @onready var resultSprite: AnimatedSprite2D = $Result/ResultAnim  # WIN / Lose 动画
 @onready var pauseLayer: Node2D = $Pause       # 暂停层，比结算层再高一层
-@onready var hud: Node2D = $Hud                # HUD 层：数字节点 + 开场提示（draw 回调里画）
+@onready var intro: Node2D = $Intro            # 开场提示（独立场景）：自己计时、自己收
 @onready var bgSprite: AnimatedSprite2D = $Bg  # 背景：按关卡切帧
 @onready var bgBase: ColorRect = $BgBase       # 背景底色，垫在背景图下面
 # 结算页 / 暂停页的字全是 Label（ttf，不再用 cdwz 那张点阵菜单字），
@@ -282,8 +247,9 @@ var suppressDrops = false    # --item=N 时置真：关卡自带的掉落先别�
 @onready var pauseHl: Panel = $Pause/Hl
 @onready var pauseOpts: Array = [$Pause/Opt0, $Pause/Opt1, $Pause/Opt2]
 @onready var pauseHint: Label = $Pause/Hint
-# HUD 数字：原版是 3 张数字条贴图（shuzi_a 橙=命数 / shuzi_b 绿=分数 / shuzi_c 青=关号），
-# 一格里 10 个数字，靠 region_rect 取单字。等以后接 ttf 字体时把这几个 Sprite2D 换回 Label 即可。
+@onready var pauseTitle: Label = $Pause/Title
+# HUD 数字用原版 3 张数字条（shuzi_a 橙=命数 / shuzi_b 绿=分数 / shuzi_c 青=关号），
+# 一格里 10 个数字，靠 region_rect 取单字 —— 这三套点阵就是原版样式，不换 ttf。
 @onready var hudLives: Sprite2D = $Hud/Lives
 @onready var hudScoreDigits: Array = [$Hud/Score0, $Hud/Score1, $Hud/Score2,
 	$Hud/Score3, $Hud/Score4]
@@ -292,18 +258,9 @@ var suppressDrops = false    # --item=N 时置真：关卡自带的掉落先别�
 @onready var hudPrompt: Label = $Hud/Prompt
 
 
-## 2 倍放大。必须放在 `_enter_tree`：子节点（挡板 / 三面墙）这时还没进树，
-## 它们的物理刚体会带着缩放一起创建。要是等 `_ready` 才设，这些刚体在物理服务器里
-## 会先按 1 倍登记，重生出来的道具（带缩放）就会和「没缩放的挡板」判一次假重叠。
-func _enter_tree() -> void:
-	scale = Vector2(2, 2)
-
-
 func _ready() -> void:
-	UI.applyTo(self)                # 结算 / 暂停 / HUD 的 Label 统一挂 ttf
-	cdwzTex = load(CDWZ_TEX) as Texture2D
-	introDigitTex = load(DIGIT_SMALL_TEX) as Texture2D
-	hud.draw.connect(drawIntro)
+	UI.applyTo(self)                # 结算 / 暂停 / HUD / 开场提示的 Label 统一挂 ttf
+	fillStaticText()
 	lv = LevelData.load_file(LEVEL_JSON)
 	if lv == null:
 		push_error("game.gd: 关卡表载入失败")
@@ -321,19 +278,27 @@ func _ready() -> void:
 	# 它比本节点先 ready（子节点顺序），所以能在 loadLevel 之前把 noSave 设好。
 
 
+## 静态文案：HUD 的发射提示、暂停页标题、结算页的按键说明。
+## 语言只可能在菜单里改，进对局时读到的已经是最终语言，所以这几处不跟 `languageChanged` 重刷。
+func fillStaticText() -> void:
+	hudPrompt.text = I18n.t("game.prompt")
+	pauseTitle.text = I18n.t("game.pause")
+	resultHint.text = I18n.t("game.result.hint")
+
+
 ## 暂停：只改状态、不碰物理 —— `_physics_process` 在 `state == "pause"` 时直接返回，
 ## 球和道具全部停在原地（原版是 Play Key 开菜单，`bzwz.png` 里写着 "Open Menu — Play Key"）。
 func openPause() -> void:
 	state = "pause"
 	pauseCursor = 0
 	refreshPause()
-	hud.queue_redraw()          # 开场提示只在状态 5 画，开菜单要让它消失
+	intro.suspend()             # 提示跟着状态走路：暂停期间不画，恢复后接着显示剩余时间
 
 
 func closePause() -> void:
 	state = "play"
 	pauseLayer.visible = false
-	hud.queue_redraw()
+	intro.resume()
 
 
 func pauseConfirm() -> void:
@@ -368,36 +333,14 @@ func refreshPause() -> void:
 	pauseCursor = posmod(pauseCursor, PAUSE_ITEMS.size())
 	for i in PAUSE_ITEMS.size():
 		var opt: Label = pauseOpts[i]
-		opt.text = PAUSE_ITEMS[i]["text"]
+		opt.text = I18n.t(PAUSE_ITEMS[i]["text"])
 		opt.modulate.a = 1.0 if i == pauseCursor else 0.5
 	pauseHl.position.y = PAUSE_ROW_TOP + PAUSE_DY * pauseCursor - 1.0
-	pauseHint.text = PAUSE_ITEMS[pauseCursor]["hint"]
+	pauseHint.text = I18n.t(PAUSE_ITEMS[pauseCursor]["hint"])
 
 
 func digitRect(strip: Vector2, d: int) -> Rect2:
 	return Rect2(d * strip.x, 0, strip.x, strip.y)
-
-
-## 关卡开场提示：进场后约 2 秒叠在场地中央（原版 +0xFAC 倒计时，状态 5 绘制尾部）。
-## 两行文字从 cdwz 裁、按原版源 x 偏移左移；关号接在 LEVEL 后面用 9×9 小数字逐位排。
-## 原版在这里还先 blit 了一张 +0x358 的小图到 (40,108)，那张图没能在提取资源里对上号
-## （宽度应约 160、高 ≤15），重制先不画它，只保留「START / LEVEL n」这两行。
-func drawIntro() -> void:
-	if introT <= 0.0 or state != "play":
-		return
-	if cdwzTex != null:
-		hud.draw_texture_rect_region(cdwzTex,
-			Rect2(INTRO_TEXT_X - INTRO_START_DX, INTRO_START_Y, RESULT_TEXT_W, 13.0),
-			Rect2(0, CDWZ_ROW_H * INTRO_ROW_START + 1, RESULT_TEXT_W, 13.0))
-		hud.draw_texture_rect_region(cdwzTex,
-			Rect2(INTRO_TEXT_X - INTRO_LEVEL_DX, INTRO_LEVEL_Y, RESULT_TEXT_W, 13.0),
-			Rect2(0, CDWZ_ROW_H * INTRO_ROW_LEVEL + 1, RESULT_TEXT_W, 13.0))
-	if introDigitTex != null:
-		var no = str(levelIndex + 1)
-		for i in no.length():
-			hud.draw_texture_rect_region(introDigitTex,
-				Rect2(INTRO_NUM_X + i * DIGIT_SMALL.x, INTRO_LEVEL_Y, DIGIT_SMALL.x, DIGIT_SMALL.y),
-				digitRect(DIGIT_SMALL, int(no[i])))
 
 
 ## HUD 数字 + 发射提示。每帧都会被调，所以只在值真的变了时才写节点属性。
@@ -464,8 +407,8 @@ func updateBalls(delta: float) -> void:
 	for b: Ball in balls.duplicate():
 		if b.attached or not is_instance_valid(b):
 			continue
-		# 位移和扫掠在 ball.gd 里（它自己知道要乘根节点的 scale）；撞到谁、怎么结算还在这边。
-		var col: KinematicCollision2D = b.step(delta, scale)
+		# 位移和扫掠在 ball.gd 里（每帧一次扫掠）；撞到谁、怎么结算还在这边。
+		var col: KinematicCollision2D = b.step(delta)
 		if col != null:
 			var other: Object = col.get_collider()
 			if other is Brick:
@@ -557,15 +500,20 @@ func sideAllows(t: int, side: int) -> bool:
 	return true
 
 
-## 挡板：按偏移重算角度（和发射同一套公式）。
+## 挡板反弹：方向按落点算（和发射同一套公式），但**速度大小原样保留**再归一化 ——
+## 撞在挡板正中还是边缘只改角度，球速不变（只有变速道具 7/8 能改它）。
 func bouncePaddle(b: Ball) -> void:
 	if b.vel.y <= 0.0:
 		return
 	var w = paddle.width()
 	var offset = b.position.x - paddle.centerX
 	var vy = BALL_VY * ballSpeedMul
-	b.vel = Vector2(offset * vy * 2.0 / w, -vy)
-	b.vel.x = clampf(b.vel.x, -BALL_VX_MAX, BALL_VX_MAX)
+	var v = Vector2(offset * vy * 2.0 / w, -vy)
+	v.x = clampf(v.x, -BALL_VX_MAX, BALL_VX_MAX)
+	if absf(v.x) < vy * 0.15:                    # 太贴正中就给最小角，免得垂直弹死
+		v.x = vy * 0.15 * signf(offset if offset != 0.0 else paddle.lastDir)
+	var speed = b.vel.length()
+	b.vel = v.normalized() * speed
 
 
 # --- 砖块 ---
@@ -573,6 +521,7 @@ func bouncePaddle(b: Ball) -> void:
 
 ## 读 frames.json：把 brick.bin 的 68 个组各自第一帧的矩形提出来，按组号顺序排成数组。
 ## 组号就是 draw_group(..., t) 里的 t，也就是关卡文件里的砖块类型。
+## 结算动画（WIN / Lose）不在这里 —— 那段已烘焙成 result_frames.tres，只留砖块帧表。
 func loadFrameTable() -> void:
 	var f = FileAccess.open(FRAME_JSON, FileAccess.READ)
 	if f == null:
@@ -601,10 +550,6 @@ func loadFrameTable() -> void:
 	var anims: Array = sheet["anims"]
 	for a in anims:
 		fxAnims.append(a)
-
-
-## 结算动画（WIN / Lose）现在整段烘焙成 result_frames.tres，由 Result/ResultAnim 播放，
-## 帧表载入只留砖块的。烘焙脚本：tools/bake_sprites.py（读 frames.json 的 sucessful / failed）。
 
 
 func rectOf(t: int) -> Rect2:
@@ -661,9 +606,7 @@ func loadLevel(index: int) -> void:
 	resetItems()
 	resetBall()
 	# 开场提示重新计时（原版装载关卡时写 +0xFAC = 0x20，过关进下一关同样）
-	introT = INTRO_SECONDS
-	if hud != null:
-		hud.queue_redraw()
+	intro.play(levelIndex + 1)
 
 
 ## 重开一颗球：清掉多余球，把 0 号球贴回挡板中心。
@@ -819,7 +762,7 @@ func enterResult(kind: String) -> void:
 		clearedCount += 1
 	Sfx.play("win" if kind == "win" else "lose")
 	startResultAnim(kind)
-	hud.queue_redraw()                 # 开场提示只在 play 画，切走时得重画一次才会清掉
+	intro.stop()                       # 进结算：提示彻底收掉，不再出现
 	brickRoot.visible = false          # 结算层自带遮罩，砖墙跟着压暗（原来在 _draw 里关）
 	paddle.visible = false             # 原版结算页只留背景 + 数字 + 选项，挡板收起
 	refreshResult()
@@ -935,11 +878,15 @@ func loseLife() -> void:
 
 ## 球全掉光 → 挡板下沉演出：对应原版 0x80A0621C 给挡板置位 0x2000（0x80A0CC60），
 ## 之后 0x80A0C5C8 每帧把 +0x1C 加一，0x80A0CCA4 按这个计数叠爆炸帧并让 y 往下走。
-## 演出期间 state = "die"：砖块和背景留着，道具和计时全停，挡板不参与碰撞。
+## 演出期间 state = "die"：砖块和背景留着，计时全停，挡板不参与碰撞。
 func startDie() -> void:
 	state = "die"
 	paddle.beginDie()                 # 计时归零 + 碰撞层关掉
-	hud.queue_redraw()                # 开场提示只在 play 画，切走时得重画一次才会清掉
+	intro.suspend()                   # 演出期间藏起来，演出完接着显示（原版计时器不归零）
+	# 原版球全掉这里（sub_80A06150）先 lives-- 再调 sub_80A068D8：`for (i = 0; i < 20; i++)`
+	# 逐个删道具槽，所以**掉命瞬间场上道具全清**，复活后不会残留。只清道具，
+	# 档位 / 球速 / boost 这些「已吃掉」的状态不动（同一关内累积，和原版一致）。
+	clearItems()
 
 
 ## 演出推进：挡板自己数帧（11 帧 ≈ 0.70s），数完返回 true 就收尾。
@@ -956,24 +903,30 @@ func finishDie() -> void:
 		return
 	state = "play"
 	resetBall()
+	intro.resume()                    # 回到对局：提示如果还没到点就接着显示
 
 
 # --- 道具（原版 20 槽 × 12 字节，0x80A094CC 生成 / 0x80A09514 删除 / 0x80A09534 绘制）---
-# 现在一颗道具就是一个 item.tscn 场景节点，挂到 Items 容器下自己下落、自己消失；
-# 20 槽上限直接用容器子节点数算，不再维护数组。
+# 一颗道具 = 一个 item.tscn 节点，挂到 Items 容器下自己下落、自己消失。
 
 
-## 清空场上道具和道具带来的状态。换关时调；丢一条命**不调**（同一关内累积，和原版一致）。
+## 清空场上道具和道具带来的状态。只在换关 / 重打时调。
+## 注意和掉命区分开：原版掉命走 sub_80A068D8 只删道具槽（→ 调 clearItems），
+## 档位 / 球速 / boost 这些已吃到的状态不重置，所以丢一条命**不调**这里，和原版一致。
 func resetItems() -> void:
 	clearItems()
 	paddle.setLevel(PADDLE_LEVEL_DEFAULT)
-	paddle.vmax = PADDLE_VMAX_MAX
+	# 直接取挡板自己的 V_MAX —— 改 paddle.gd 一处就够，这里不再另存一份上限
+	paddle.vmax = paddle.V_MAX
 	ballSpeedMul = 1.0
 	autoLaunchT = 0.0
 	boostT = 0.0
+	# 挡板上的状态贴图立刻收掉，别等下一帧 updateTimers 才同步（换关时会闪一帧）
+	paddle.boost = 0.0
+	paddle.magnet = false
 
 
-## 立刻清掉场上的道具（进结算、换关、重打都走这里）。
+## 立刻清掉场上的道具（掉命、进结算、换关、重打都走这里）。
 func clearItems() -> void:
 	if itemsRoot == null:
 		return
@@ -1049,7 +1002,7 @@ func loadDrops() -> void:
 	for l in data["levels"]:
 		var m = {}
 		for it in l.get("items", []):
-			var col: int = int(it["col"]) + 1
+			var col: int = int(it["col"])     # 就是 grid 列索引，别再 +1（见 docs 3.4.5 的修正说明）
 			var row: int = int(it["row"])
 			if col < 0 or col >= GRID_COLS or row < 0 or row >= GRID_ROWS:
 				continue                     # 原表里有少量越界/空格残留，丢掉
@@ -1062,11 +1015,9 @@ func loadDrops() -> void:
 		drops[int(l["index"])] = m
 
 
-## 吃道具由 item.gd 的 `collected` 信号接过来（道具自己判碰撞、自己消失），
-## 这里只管让类型生效；原版 0x80A09D24 那套 AABB 相交判断已经交给 Area2D。
-
-
 ## 14 种道具。逐条对应原版 0x80A382F0 那张跳转表（每行注释是原版改的字段）。
+## 吃道具的判定由 item.gd 自己报 `collected` 信号（原版 0x80A09D24 那套 AABB 相交已交给 Area2D），
+## 这里只管让类型生效。
 func applyItem(t: int) -> void:
 	print("[item] 吃到 type=%d（生效前：命=%d 分=%d 挡板档=%d 球速×%.2f 球数=%d）"
 		% [t, lives, score, paddle.level, ballSpeedMul, balls.size()])
@@ -1096,7 +1047,7 @@ func applyItem(t: int) -> void:
 		11:                                 # 挡板降档：ctx->+0x34 -= 1，下限 0
 			paddle.setLevel(paddle.level - 1)
 		12:                                 # 挡板极速 +：ctx->+0x28 += 0xB86
-			paddle.vmax = minf(PADDLE_VMAX_MAX, paddle.vmax + PADDLE_VMAX_STEP)
+			paddle.vmax = minf(paddle.V_MAX_CAP, paddle.vmax + PADDLE_VMAX_STEP)
 		13:                                 # 挡板极速 −：ctx->+0x28 -= 0xB86
 			paddle.vmax = maxf(PADDLE_VMAX_MIN, paddle.vmax - PADDLE_VMAX_STEP)
 	var bw = 0.0
@@ -1164,7 +1115,10 @@ func updateTimers(delta: float) -> void:
 	if boostT > 0.0:
 		boostT = maxf(0.0, boostT - delta)
 	if paddle.boost != boostT:
-		paddle.boost = boostT         # 泛光只在挡板自己那边画，这里负责把剩余秒数抄过去
+		paddle.boost = boostT         # 强化：挡板两端画金属夹（原版 +0x00 bit3）
+	var wantMagnet = autoLaunchT > 0.0
+	if paddle.magnet != wantMagnet:
+		paddle.magnet = wantMagnet     # 磁铁：挡板上铺磁力条（原版 +0x00 bit1，到期就清）
 
 
 ## 结算画面：UI 全在 `game.tscn` 的 Result 子树里（Dim / Cleared / Score / Stage /
@@ -1180,15 +1134,18 @@ func refreshResult() -> void:
 	resultUiDone = done
 	resultDim.color.a = 0.62 if done else 0.25
 	resultCleared.text = str(clearedCount)
-	resultScore.text = "SCORE %d" % score
-	resultStage.text = "STAGE %d" % (levelIndex + 1)
+	resultScore.text = I18n.t("game.result.score", [score])
+	resultStage.text = I18n.t("game.result.stage", [levelIndex + 1])
 	resultHint.visible = done
 	resultHl.visible = done
 	for i in resultOpts.size():
 		var opt: Label = resultOpts[i]
 		opt.visible = done
 		if i == 0:
-			opt.text = "NEXT STAGE" if state == "win" else "RESTART"
+			var key: String = "game.result.next" if state == "win" else "game.result.restart"
+			opt.text = I18n.t(key)
+		elif i == 1:
+			opt.text = I18n.t("game.result.quit")
 		opt.modulate.a = 1.0 if i == resultSel else 0.5
 	resultHl.position.y = RESULT_ROW_TOP + RESULT_ROW_STEP * resultSel
 
@@ -1231,9 +1188,6 @@ func _physics_process(delta: float) -> void:
 
 	paddle.step(delta)
 	updateTimers(delta)
-	if introT > 0.0:                  # 开场提示：原版 +0xFAC 每帧 -1，钳 0
-		introT = maxf(introT - delta, 0.0)
-		hud.queue_redraw()
 	updateBalls(delta)                # 道具自己走 _physics_process，这里不再逐帧驱动
 	stepBlast()                       # 机关砖引爆队列：每帧一条，和原版同节奏
 	stepReveal()                      # 金砖碎后的下层浮现：每帧两列（原版主循环里无条件调）

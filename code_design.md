@@ -53,6 +53,7 @@
 | 14 | 新增玩法**必须配一条自检钩子**，不能只靠肉眼看 | §9 |
 | 15 | 调试钩子一律自动置 `noSave = true`，不许污染存档 | §9.3 |
 | 16 | `game/assets/data/*.json` 入库；`*.bin` 与 `extracted/` 不入库 | §6.1 |
+| 17 | 玩家可见文案一律走 `I18n.t("key")`，key 登记在 `game/lang/lang.csv` | §8.5 |
 
 ---
 
@@ -458,19 +459,22 @@ Block-Breaker-remake/                 # 仓库根（本文档所在位置）
 └── game/                             # Godot 工程根（project.godot 所在）
     ├── autoload/                     # 自动加载脚本（和 script/ 平级，不塞在 script 下面）
     │   ├── save.gd                   # autoload Save
+    │   ├── i18n.gd                   # autoload I18n
     │   ├── bgm.gd                    # autoload Bgm
     │   ├── ui_font.gd                # autoload UI
     │   ├── sfx_manager.gd            # autoload Sfx
     │   └── screen_shot.gd            # autoload Shot
+    ├── lang/                         # 界面文案：lang.csv + 导入生成的 .translation（后者不入库）
     ├── script/                       # 页面/逻辑 .gd，平铺
     │   ├── game.gd                   # class_name Game，对局主逻辑（最大的一个）
     │   ├── game_debug.gd             # game.tscn 的 Debug 节点：自检钩子的解析与执行
     │   ├── ball.gd / paddle.gd / brick.gd / brick_fx.gd / level_data.gd    # 有 class_name
     │   ├── title.gd / menu.gd / select.gd / help.gd / ending.gd # 页面
     │   ├── item.gd                   # 掉落道具（配 scene/item.tscn）
+    │   ├── intro_text.gd             # 开场提示「START / LEVEL n」（配 scene/intro_text.tscn，自己计时）
     │   └── select_row.gd / main.gd   # 选关行子场景 / 旧骨架
     ├── scene/                        # 与 script/ 一一对应的 .tscn
-    │                                 # 子场景：ball.tscn / paddle.tscn / item.tscn / select_row.tscn
+    │                                 # 子场景：ball.tscn / paddle.tscn / item.tscn / intro_text.tscn / select_row.tscn
     ├── assets/
     │   ├── sprite/                   # 51+ png（全部从原版 .s3dtex 转出）+ 三份烘焙 SpriteFrames
     │   │                             #   result_frames / item_frames / bg_frames.tres（tools/bake_sprites.py 生成）
@@ -521,6 +525,12 @@ Block-Breaker-remake/                 # 仓库根（本文档所在位置）
 | 数量运行期才定、但**自己带状态和生命周期**的东西（球、掉落道具） | 做成独立 `.tscn`，`const XXX_SCENE = preload(...)` + `instantiate()` |
 | 数量运行期才定、且只是「一个数字 + 跟着循环走」的东西 | 代码 `create` 也行，但优先看上一行 |
 
+> **子场景（会被别人 instance 的）根节点不要带变换。** `position / rotation / scale` 留在 `.tscn`
+> 会触发编辑器的「节点配置警告：建议不要变换场景的根节点」，而且实例化时基本都会被覆盖，
+> 属于假信息。正确做法是根节点保持 `(0,0)`、`1.0`，**由实例方（`game.tscn` 里的 instance
+> 节点，或代码 instantiate 之后）摆位置**。`paddle.tscn` 就是这么改的：位置写在 `game.tscn`
+> 的 `Paddle` 实例上。
+
 ```gdscript
 # 好：挡板是子场景，绘制（三段拉伸 + 下沉演出）和档位都在 paddle.gd
 const PADDLE_SCRIPT = preload("res://script/paddle.gd")   # 用 preload 取类型，不依赖全局类缓存
@@ -554,11 +564,12 @@ it.setup(type)
 
 ### 6.4 单例（Autoload）
 
-当前五个，脚本都在 `game/autoload/`，顺序即 `project.godot` 里的顺序：
+当前六个，脚本都在 `game/autoload/`，顺序即 `project.godot` 里的顺序：
 
 | 名字 | 脚本 | 职责 |
 | --- | --- | --- |
-| `Save` | `autoload/save.gd` | 存档读写：`level` / `high: Array[int]` / `soundOn` / `volume`；`finishLevel()` / `bestOf()` / `volDb()` |
+| `Save` | `autoload/save.gd` | 存档读写：`level` / `high: Array[int]` / `soundOn` / `volume` / `lang`；`finishLevel()` / `bestOf()` / `volDb()` |
+| `I18n` | `autoload/i18n.gd` | 界面语言：切 `TranslationServer` 的 locale，`t(key, args)` 取文案，`languageChanged` 通知页面重刷；语言存 `Save.lang` |
 | `Bgm` | `autoload/bgm.gd` | 背景音乐播放与音量跟随 |
 | `UI` | `autoload/ui_font.gd` | 字体与字号常量 |
 | `Sfx` | `autoload/sfx_manager.gd` | 音效：`play(key)` 临时建播放器、播完自毁；`SOUNDS` 9 个音色、每色 7 路并发、`BASE_DB = -6.0` |
@@ -701,6 +712,10 @@ func _ready() -> void:
   **直接写 `ThemeDB.fallback_font` 视为违规**（已批量替换过一次，别加回来）。
   想换 ttf 只改 `ui_font.gd` 的 `FONT_PATH` 一处。
 - 贴图切分用 `Rect2(x, y, w, h)` 常量，右侧注释写图集名与序号。
+- 界面文字统一走 `I18n.t("key")`，key 写在 `game/lang/lang.csv`（表头 `keys,en,zh`），
+  中英各一列。**不要在 `.gd` / `.tscn` 里留下玩家看得到的中文或英文句子**——
+  `.tscn` 里的 `text` 只是给编辑器看的占位，运行期一律由脚本写回。
+  新增文案的流程见 `game/lang/README.md`。原版整图（帮助页 `bzwz.png`、选关横幅）不翻。
 
 ### 8.6 安全与健壮性
 
@@ -747,7 +762,7 @@ func _ready() -> void:
   在 `script/game_debug.gd` 的 `parseArgs()` 里认参数、在 `runHooks()` 里分派、
   函数按「打印型自检」那一段放。别再加回 `game.gd`。
 - 钩子要调 `game` 的东西一律写成 `game.xxx`（`game.gd` 有 `class_name Game`，静态类型能查出来）。
-- 自检要打印**可核对的具体数字**（"24 下碎"、"极速 522"、"炸掉 118 块"），不要只打印 `ok`。
+- 自检要打印**可核对的具体数字**（"24 下碎"、"极速 406"、"炸掉 118 块"），不要只打印 `ok`。
 - 自检通过后才能删掉临时钩子；长期有价值的钩子保留并登记到 `game/README.md` 的钩子表。
 
 ### 9.3 存档隔离（强制）

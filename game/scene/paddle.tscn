@@ -1,19 +1,18 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://cbsw0x8bqlfbj"]
 
-[ext_resource type="Script" path="res://script/paddle.gd" id="1_paddle"]
-[ext_resource type="Texture2D" path="res://assets/sprite/racket.png" id="2_tex"]
+[ext_resource type="Script" uid="uid://bmqh2riwd55yk" path="res://script/paddle.gd" id="1_paddle"]
+[ext_resource type="Texture2D" uid="uid://dwyfomb7oystu" path="res://assets/sprite/racket.png" id="2_tex"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_paddle"]
 size = Vector2(52, 8)
 
-[node name="Paddle" type="AnimatableBody2D"]
+[node name="Paddle" type="AnimatableBody2D" unique_id=1401067744]
 z_index = 4
-position = Vector2(120, 240)
 collision_layer = 20
 collision_mask = 0
 sync_to_physics = false
 script = ExtResource("1_paddle")
 tex = ExtResource("2_tex")
 
-[node name="Shape" type="CollisionShape2D" parent="."]
+[node name="Shape" type="CollisionShape2D" parent="." unique_id=1427121697]
 shape = SubResource("RectangleShape2D_paddle")

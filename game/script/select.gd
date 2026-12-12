@@ -33,7 +33,7 @@ const BANNER_W = 194.0
 const BANNER_H = 23.0             # bt 是 194x115，5 条各 23px
 ## 横幅是原版 blit 在 (6, 28) 的一条水平条，位置和角度由这里统一摆死：
 ## 编辑器里手滑拖过/转过 Banner 再保存，场景就会变歪，所以 _ready 里强制复位。
-const BANNER_POS = Vector2(6, 28)
+#const BANNER_POS = Vector2(6, 28)
 
 
 var world = 0
@@ -43,11 +43,13 @@ var t = 0.0
 @onready var banner: Sprite2D = $Banner
 @onready var hl: Panel = $Hl
 @onready var rows: Array = $Rows.get_children()
+@onready var tipLabel: Label = $Tip
 
 func _ready() -> void:
 	UI.applyTo(self)
+	tipLabel.text = I18n.t("select.tip")
 	# 横幅永远是水平一条：位置/旋转/缩放复位，不吃编辑器里误拖的变换
-	banner.position = BANNER_POS
+	#banner.position = BANNER_POS
 	banner.rotation = 0.0
 	banner.scale = Vector2.ONE
 	# 从存档里的当前关反推出世界与行号：每 PER_WORLD 关一个世界，这里就是要整除

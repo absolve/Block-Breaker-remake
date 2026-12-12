@@ -53,21 +53,21 @@ func holdOn() -> void:
 ## 从挡板上发射：vx = (球x − 挡板x) × vy × 2 / **挡板全宽**（原版 launch_ball 0x80A06044
 ## 分母是 +0x18）。`offset` 是球相对挡板中心的偏移，边缘发射正好 45°；
 ## 夹角太小（贴正中）就按 vy 的 15% 兜底，方向沿用挡板最后的移动方向 `fallbackDir`。
+## 最后再把方向归一化、速度大小锁回 vy —— 从哪个位置发都一样快，改速度只能靠道具。
 func launchFrom(offset: float, paddleWidth: float, vy: float, maxVx: float,
 		fallbackDir: float) -> void:
 	var v = Vector2(offset * vy * 2.0 / paddleWidth, -vy)
 	v.x = clampf(v.x, -maxVx, maxVx)
 	if absf(v.x) < vy * 0.15:
 		v.x = vy * 0.15 * signf(offset if offset != 0.0 else fallbackDir)
-	vel = v
+	vel = v.normalized() * vy
 	attached = false
 
 
 ## 走一帧：交给 CharacterBody2D 做一次扫掠检测，撞到谁原样返回（null = 一路无阻）。
-## `worldScale` 是根节点的 2 倍缩放 —— move_and_collide 吃的是全局像素，
-## 而 vel 是 240×320 坐标系里的逻辑像素，不乘回去球就只有一半速度。
-func step(delta: float, worldScale: Vector2) -> KinematicCollision2D:
-	return move_and_collide(vel * delta * worldScale)
+## 场地就是原版的 240×320 坐标系（放大交给引擎的 stretch），vel 是每秒逻辑像素，直接乘 delta。
+func step(delta: float) -> KinematicCollision2D:
+	return move_and_collide(vel * delta)
 
 
 ## 掉出场底（原版：球心越过 +0x30 的下边界就丢球）

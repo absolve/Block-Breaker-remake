@@ -2,8 +2,6 @@
 
 [ext_resource type="Script" uid="uid://bftx7hg4fnebp" path="res://script/menu.gd" id="1_menu"]
 [ext_resource type="Texture2D" uid="uid://dlarcstjmx22l" path="res://assets/sprite/splashbg.png" id="3_splash"]
-[ext_resource type="Texture2D" uid="uid://dgdc5dbq58f7t" path="res://assets/sprite/cdwz.png" id="4_cdwz"]
-[ext_resource type="Texture2D" uid="uid://bphkpmiub1eti" path="res://assets/sprite/jiantou.png" id="5_arrow"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hl"]
 bg_color = Color(1, 1, 1, 0.1)
@@ -14,13 +12,19 @@ border_width_bottom = 1
 border_color = Color(1, 0.85, 0.4, 0.9)
 
 [node name="Menu" type="Node2D" unique_id=1044062581]
-scale = Vector2(2, 2)
 script = ExtResource("1_menu")
 
 [node name="Bg" type="ColorRect" parent="." unique_id=1757817185]
 offset_right = 240.0
 offset_bottom = 320.0
 color = Color(0.05, 0.05, 0.1, 1)
+
+[node name="BgFill" type="Sprite2D" parent="." unique_id=1757817186]
+position = Vector2(0, 118)
+texture = ExtResource("3_splash")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 155, 240, 165)
 
 [node name="Logo" type="Sprite2D" parent="." unique_id=1801937526]
 position = Vector2(0, 18)
@@ -31,89 +35,111 @@ region_rect = Rect2(0, 55, 240, 100)
 
 [node name="Hl" type="Panel" parent="." unique_id=2042098966]
 offset_left = 47.0
-offset_top = 115.0
+offset_top = 109.0
 offset_right = 193.0
-offset_bottom = 134.0
+offset_bottom = 128.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_hl")
 
 [node name="Items" type="Node2D" parent="." unique_id=1573933594]
 
-[node name="Item0" type="Sprite2D" parent="Items" unique_id=1281135237]
-position = Vector2(57, 118)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 1, 126, 13)
+[node name="Item0" type="Label" parent="Items" unique_id=1281135237]
+offset_left = 47.0
+offset_top = 112.0
+offset_right = 193.0
+offset_bottom = 130.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "START GAME"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Item1" type="Sprite2D" parent="Items" unique_id=784068859]
-position = Vector2(57, 144)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 61, 126, 13)
+[node name="Item1" type="Label" parent="Items" unique_id=784068859]
+offset_left = 47.0
+offset_top = 134.0
+offset_right = 193.0
+offset_bottom = 152.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "CONTINUE GAME"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Item2" type="Sprite2D" parent="Items" unique_id=1562668687]
-position = Vector2(57, 170)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 16, 126, 13)
+[node name="Item2" type="Label" parent="Items" unique_id=1562668687]
+offset_left = 47.0
+offset_top = 156.0
+offset_right = 193.0
+offset_bottom = 174.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "LEVEL SELECT"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Item3" type="Sprite2D" parent="Items" unique_id=2072557719]
-position = Vector2(57, 196)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 46, 126, 13)
+[node name="Item3" type="Label" parent="Items" unique_id=2072557719]
+offset_left = 47.0
+offset_top = 178.0
+offset_right = 193.0
+offset_bottom = 196.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "HELP"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Item4" type="Sprite2D" parent="Items" unique_id=1535865648]
-position = Vector2(65, 222)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(8, 106, 51, 13)
+[node name="Item4" type="Label" parent="Items" unique_id=1535865648]
+offset_left = 47.0
+offset_top = 200.0
+offset_right = 193.0
+offset_bottom = 218.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "SOUND  ON"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Item5" type="Sprite2D" parent="Items" unique_id=2037539310]
-position = Vector2(57, 248)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(0, 91, 126, 13)
+[node name="Item5" type="Label" parent="Items" unique_id=2037539310]
+offset_left = 47.0
+offset_top = 222.0
+offset_right = 193.0
+offset_bottom = 240.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "LANGUAGE  English"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="SndOn" type="Sprite2D" parent="." unique_id=517270542]
-modulate = Color(0.6, 1, 0.6, 1)
-position = Vector2(121, 222)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(64, 106, 21, 13)
-
-[node name="SndOff" type="Sprite2D" parent="." unique_id=620774568]
-modulate = Color(1, 0.55, 0.55, 1)
-position = Vector2(146, 222)
-texture = ExtResource("4_cdwz")
-centered = false
-region_enabled = true
-region_rect = Rect2(89, 106, 30, 13)
-
-[node name="ArrowL" type="Sprite2D" parent="." unique_id=829429621]
-position = Vector2(31, 115)
-texture = ExtResource("5_arrow")
-centered = false
-
-[node name="ArrowR" type="Sprite2D" parent="." unique_id=1859535542]
-position = Vector2(193, 115)
-texture = ExtResource("5_arrow")
-centered = false
-flip_h = true
+[node name="Item6" type="Label" parent="Items"]
+offset_left = 47.0
+offset_top = 244.0
+offset_right = 193.0
+offset_bottom = 262.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = "QUIT"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Hint" type="Label" parent="." unique_id=1175053403]
 offset_top = 280.0
 offset_right = 240.0
 offset_bottom = 300.0
 theme_override_colors/font_color = Color(0.7, 0.85, 1, 0.9)
-theme_override_font_sizes/font_size = 9
-text = "从第 1 关开始"
+theme_override_font_sizes/font_size = 10
+text = "Start from stage 1"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -195,6 +221,6 @@ offset_right = 240.0
 offset_bottom = 317.0
 theme_override_colors/font_color = Color(0.75, 0.78, 0.9, 0.8)
 theme_override_font_sizes/font_size = 8
-text = "上下键选择   SPACE 确认   ESC 返回标题"
+text = "Up/Down Select   SPACE OK   ESC Title"
 horizontal_alignment = 1
 vertical_alignment = 1

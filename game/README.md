@@ -50,16 +50,36 @@ $godot = 'F:\Godot_v4.7.2-stable_win64_console.exe'
 | `--items` | 14 种道具 7×2 铺在场地中间且不下落，核对 `item.png` 切分 |
 | `--shot=路径` / `--shotframe=N` | 第 N 帧（默认 8）存一张 png 后退出 |
 
-- 首次打开会导入 `assets/` 下所有素材（53 张 png + 10 个 wav + 3 份 `.tres`），生成 `.import` 与 `.godot/`（后者已在 gitignore 里）。
+- 首次打开会导入 `assets/` 下所有素材（53 张 png + 10 个 wav + 3 份 `.tres` + 1 个 ttf），生成 `.import` 与 `.godot/`（后者已在 gitignore 里）。
 - **带 `--auto` / `--clear` / `--result*` / `--break=` 时自动关掉写档**（`_no_save`）。
   这几个开关都会走真实的「过关 → 下一关」流程，不关的话每跑一次回归就把存档进度往前推一关，
   几十次测试下来存档里的高分表就全被 0 分占满了。
 
 ## 视口
 
-原机是 **竖屏 240x320**，这里按 2 倍整数放大做 480x640 视口，`stretch/mode="viewport"`，
-默认纹理过滤设为 Nearest（`rendering/textures/canvas_textures/default_texture_filter=0`），
-保证像素图放大后不糊。所有坐标按原机像素写，再统一 ×2，别用 1.5 倍这种非整数缩放。
+原机是 **竖屏 240x320**。工程直接按原版设计分辨率做逻辑视口：
+
+- `viewport_width=240` / `viewport_height=320`（逻辑坐标就是原机像素，**不要再 ×2**）
+- `window_width_override=480` / `window_height_override=640`（默认窗口尺寸）
+- `stretch/mode="viewport"` + `stretch/scale_mode="integer"`：整张画面先按 240x320 渲染，
+  再由引擎整数倍放大到窗口。**这是「像素化」的关键**——放大是纯像素复制，
+  不像 `canvas_items` 那样重画矢量（字会更清晰但也更「现代」）。
+- 场景根节点不要写 `scale = Vector2(2,2)`，放大交给引擎。
+
+配套的像素设置：
+
+- 纹理过滤 Nearest：`rendering/textures/canvas_textures/default_texture_filter=0`
+- 所有 `*.png.import` 统一成 `compress/mode=0`（无损）、`mipmaps/generate=false`、
+  `detect_3d/compress_to=0`（禁止 Detect 3D 把贴图改成 VRAM 压缩）
+- `[importer_defaults]` 里写了同样的 `texture` 默认值，新加的图自动是这套参数
+
+注意事项：
+
+- 场景里的坐标、`font_size`、刚体速度全部按 **240x320 设计空间**写，不要手工乘 2。
+- 字号保持原设计值（HUD 8 / 菜单 12 / 标题 22）。`viewport` 模式下字在 240 分辨率里栅格化，
+  放大后是像素边缘；`--shot` 截出来的图也是 240x320，要看大图自己按整数倍放大。
+- `ball.gd` 的 `step(delta)` 用逻辑像素推进，`move_and_collide` 吃的是同一套 240 空间坐标，
+  不需要再乘世界缩放。
 
 ## 目录
 
@@ -72,21 +92,26 @@ game/
 ├── assets/            # 从原版 .app 提取的素材（见 assets/README.md）
 │   ├── sprite/        # 53 张 PNG（51 张原版图 + 烘焙出的 result_win/fail.png）+ 3 份 SpriteFrames(.tres)
 │   ├── sound/         # 10 个 WAV
+│   ├── font/          # AlibabaPuHuiTi-3-85-Bold.ttf（阿里巴巴普惠体 3.0 85 Bold，免费商用）
 │   └── data/          # levels.json（51 关）+ frames.json（图集切分表）+ drops.json（掉落表），由 tools 导出后入库
 │                      # 原始 .bin 表不入库（.gitignore 已排除），需要时用 tools/bin_table.py 等重新生成
 ├── scene/
 │   ├── title.tscn     # 标题页（主场景）
-│   ├── menu.tscn      # 主菜单 6 项
+│   ├── menu.tscn      # 主菜单 7 项（原版 4 项 + LEVEL / HELP / LANGUAGE）
 │   ├── help.tscn      # 操作说明（就是 bzwz.png 那张图）
 │   ├── select.tscn    # 选关：5 世界 × 10 关 + 第 5 世界末尾多一行放第 51 关
 │   ├── ending.tscn    # 全通关结局页（原版没有这一屏，属补充）
 │   ├── main.tscn      # 旧骨架，已不作入口
 │   ├── item.tscn      # 掉落道具（Area2D + AnimatedSprite2D，自己下落 / 自己消失）
 │   ├── ball.tscn      # 一颗球（CharacterBody2D + CircleShape2D，球图集也在这里填好）
-│   ├── paddle.tscn    # 挡板（AnimatableBody2D + RectangleShape2D，三段拉伸绘制都在 paddle.gd）
-│   └── game.tscn      # 对局：Paddle(instance) / Bricks / Items / 三面墙 / Result / Pause / Debug
+│   ├── paddle.tscn    # 挡板（AnimatableBody2D + RectangleShape2D，三段拉伸绘制都在 paddle.gd；根节点不带 position，位置写在 game.tscn 的实例上）
+│   ├── intro_text.tscn # 开场提示「START / LEVEL n」：暗罩 + bjkuang_b 背景框 + 两行 cdwz 贴图 + 关号 Label，自己计时约 2 秒
+│   └── game.tscn      # 对局：Paddle(instance) / Intro(instance) / Bricks / Items / 三面墙 / Result / Pause / Debug
+├── lang/
+│   └── lang.csv       # 界面文案表（表头 keys,en,zh）；导入时自动生成 lang.en/zh.translation
 ├── autoload/          # 自动加载脚本（project.godot [autoload] 段引用的都在这里）
-│   ├── save.gd        # autoload Save：关卡进度 / 高分表 / 音效开关，存 user://
+│   ├── save.gd        # autoload Save：关卡进度 / 高分表 / 音效开关 / 音量 / 语言；编辑器存 user://，导出后存 exe 同目录
+│   ├── i18n.gd        # autoload I18n：切 TranslationServer 的 locale，提供 t(key)
 │   ├── bgm.gd         # autoload Bgm：title.wav 循环播放，跟着音效开关起停
 │   ├── sfx_manager.gd # autoload Sfx：音效管理器，每次播放临时建一个播放器、播完自毁
 │   ├── ui_font.gd     # autoload UI：全工程字体（UI.font()）
@@ -121,8 +146,10 @@ game/
 物理帧已设成 64Hz，与原版一致。
 
 参考工程里还有 `autoload/`（GameState / Settings / SfxManage / I18n / Transition），
-本项目只把真正常驻的 5 个放进 `autoload/`（`Save` / `Bgm` / `UI` / `Sfx` / `Shot`），
-其余 `lang/`、`font/ui_theme.tres`、`shaders/` 等玩法规格定下来再补，避免先堆空壳。
+本项目只把真正常驻的 6 个放进 `autoload/`（`Save` / `I18n` / `Bgm` / `UI` / `Sfx` / `Shot`）；
+`I18n` 那套是照 `../Dingoo-Snake-remake` 搬过来的（`lang/lang.csv` + `TranslationServer`），
+差别只有语言存在 `block_breaker.cfg` 里、没另开 `settings.cfg`。
+其余 `font/ui_theme.tres`、`shaders/` 等玩法规格定下来再补，避免先堆空壳。
 
 ## 当前状态
 
@@ -140,7 +167,9 @@ game/
 - [x] 掉光球演出：**挡板不换图**，整条跟着 `ctx->+0x10` 每帧下沉 3px（6 帧 → 18px），
       上面叠 `racket.bin` 动画 1（组 9..14）的 6 帧爆炸环，锚点在挡板左边界 +20；
       `+0x1C` 数到 11 帧（≈0.70s）才收尾、位置回 120/240。期间 `state = "die"`，
-      砖块照留、道具和计时全停。`--dietest` 可直接截这段动画
+      砖块照留、计时全停；**掉命瞬间场上道具全清**（原版 `sub_80A06150` 球数归零后先 `lives--`，
+      紧接 `jal sub_80A068D8` —— `for (i = 0; i < 20; i++)` 逐个删道具槽），复活后不残留，
+      但已吃到的档位 / 球速 / boost 保留。`--dietest` 可直接截这段动画
 - [x] 背景与边框：`beijing_[a..e]`(228×274) 画在 (6,23)、`casing`(240×320) 盖在最上层（色键 `0x000e` 已抠），HUD 数字写进边框自带格子里
 - [x] 三面墙的内边压在场地边界上：左右 6 / 234、顶 23（原版挡板夹取就是 0x600/0xEA00 = 6.0/234.0），
       球心因此落在 11..229、最高只到 y=28，不会钻进边框和状态栏
@@ -170,7 +199,9 @@ game/
       `Result`（Dim / ResultAnim / Cleared / Score / Stage / Hl / Opt0 / Opt1 / Hint）和
       `Pause`（Dim / Box / Title / Hl / Opt0..2 / Hint），字全是 Label 走 ttf；
       脚本只填字（`refreshResult()` / `refreshPause()`）、按 `resultSel` / `pauseCursor`
-      挪 `Hl` 高亮框。选中态是**金色描边高亮框 + 文字变亮**，原版那张箭头 `jiantou.png` 不再用
+      挪 `Hl` 高亮框。选中态是**金色描边高亮框 + 文字变亮**，
+      三页（菜单 / 暂停 / 结算）统一：同一个 `StyleBoxFlat_hl`、同样
+      12 号白字 + 2px 黑描边。原版那张箭头 `jiantou` 不画（2026-12-12 定稿）
 - [x] ~~结算选项文字已换成原版素材~~ → 已改为 Label 文本（NEXT STAGE / RESTART / QUIT +
       一行中文说明），原版 cdwz 第 3/6/7 行的像素字不再参与这两页
 - [ ] 一处刻意偏离原版：这页给了一层压暗。原版 `+0xAE8` 那张背景没定位到
@@ -178,7 +209,8 @@ game/
       压暗分两档：**动画阶段 25%**（不然 WIN 被压成灰、礼花看不见），定格进菜单后 62%
 - [x] 字体：**不追原版的点阵表**（`shuzi_a..g` 数字、`cdwz`/`bzwz` 菜单字），统一走 ttf。
       所有 `draw_string` 从 `autoload/ui_font.gd`（autoload `UI`）取字体，改一处即全工程生效；
-      `UI.SIZE_*` 是常用字号常量。`FONT_PATH` 留空 = 引擎内置字体（中文靠系统 fallback）
+      `UI.SIZE_*` 是常用字号常量。当前 `FONT_PATH` = `assets/font/AlibabaPuHuiTi-3-85-Bold.ttf`
+      （阿里巴巴普惠体 3.0 85 Bold，免费商用，字体文件名保持原样不改）；置空则回退引擎内置字体
 - [x] 砖块分值已全解：`SCORE_OF_TYPE = {1:10, 2:30, 11:30, 4:50, 6:70, 7:70, 8:70, 9:70}`
       （`brick_hit` 三个 `score +=` 立即数：`0x80A086BC` / `0x80A08B48` / `0x80A08D48`）；
       3 号钻石、5 号金砖 +0，0 号炸弹砖按 `BLAST_SCORE = 20` 计
@@ -197,8 +229,12 @@ game/
 - [x] 道具系统：一颗道具就是一个 `scene/item.tscn`（Area2D + AnimatedSprite2D + 26×22 判定盒），
       挂到 `Items` 容器下自己下落（31.25 px/s）、自己消失，撞到挡板（层 16）就发 `collected` 信号。
       同屏上限 20 颗（原版 20 槽）+ 14 种效果
-      （多球 / 挡板宽窄 / 自动发球 / 加命 / 减命 / 加分 / 球快慢 / 变宽球 / 穿透球 / 挡板极速）
+      （多球 / 挡板宽窄 / 磁铁自动发球 / 加命 / 挡板强化 / 减命 / 加分 / 球快慢 / 变宽球 / 穿透球 / 挡板极速）
       全部按原版 `0x80A382F0` 跳转表实现，数值见 `../docs/code-analysis.md` 3.4.5
+- [x] 两个道具会给**挡板**加状态贴图（都在 `racket.bin` 里，`sub_80A0CCA4` 的 `0x80A0CE00`/`0x80A0CEB0` 分支）：
+      磁铁（type 2）→ 挡板上沿铺一排橙色磁力条（组 8，`(全宽−30)/15` 格，中档 1 格）；
+      强化（type 4）→ 挡板两端各一个灰色金属夹（组 6/7 = rect 3，7×5，贴在上沿）。
+      之前只用一层半透明绿光代替，2026-12-12 换回原版贴图
 - [x] 多球：球从单节点改成数组（`script/ball.gd`），最多 9 颗；掉球规则改为**球全掉光才扣命**
 - [x] 道具掉落 1:1：`b.bin` 尾段那张表 → `assets/data/drops.json`，每关列出「哪一格掉 + 4 个候选类型」。
       只有 3 号钻石砖会查表，命中就 `rand() % 4` 挑一个；0 号机关砖引爆时，被波及的钻石砖
@@ -215,12 +251,22 @@ game/
 
 - [x] 状态机骨架：`project.godot` 主场景改为 `scene/title.tscn`，进游戏后走
       `title → menu → select → game`，对局内 Esc 回选关、结算回选关
-- [x] 存档 `autoload/save.gd`（autoload 名 `Save`）：`user://block_breaker.cfg`，
-      存当前关 `level`、51 关高分表 `high`（-1 = 未解锁）、音效开关 `sound_on`
+- [x] 存档 `autoload/save.gd`（autoload 名 `Save`）：`block_breaker.cfg`，
+      存当前关 `level`、51 关高分表 `high`（-1 = 未解锁）、音效开关 `sound_on`，
+      以及补充的 `volume` / `lang`。落盘位置由 `resolveSavePath()` 决定：
+      编辑器里是 `user://`（`%APPDATA%\Godot\app_userdata\Block Breaker Remake\`），
+      **导出的 exe 放在可执行文件同目录**，整个文件夹拷走就带着进度；
+      exe 所在目录不可写时自动回退 `user://` 并打一条 warning。
+      选关页按 SPACE、菜单 START GAME 都会立刻写盘（`setLevel` 内部 `saveToDisk`）
 - [x] 标题页 `scene/title.tscn`：`splashbg` 铺满 + 底部暗带 + 闪烁 `PRESS SPACE`
-- [x] 菜单 `scene/menu.tscn`：logo 区裁自 `splashbg`，6 项 START / CONTINUE GAME / LEVEL /
-      HELP / SOUND / QUIT（y=118 起、行距 26），文字全部从 `cdwz.png` 逐行裁原版像素字，
-      高亮是半透明白 + 金色描边
+- [x] 菜单 `scene/menu.tscn`：logo 区裁自 `splashbg`（`Rect2(0,55,240,100)` 画在 `(0,18)`），
+      下面再接一段 `BgFill`（`Rect2(0,155,240,165)` 画在 `(0,118)`），两段正好拼回原图 `y=55..320`，
+      背景从标题一直铺到 `y=283`，菜单项全落在紫色花纹上、底部留深色条放提示；
+      7 项 START / CONTINUE GAME / LEVEL /
+      HELP / SOUND / LANGUAGE / QUIT（y=112 起、行距 22），文字是 `Label`（走 ttf、文案取自
+      `lang/lang.csv`），高亮是半透明白 + 金色描边
+- [x] 界面语言（**原版没有**，属补充）：`lang/lang.csv` + `autoload/i18n.gd`，
+      光标停在 LANGUAGE 行时按 ← → 就地切中 / 英并立即存盘；所有页面文案走 `I18n.t()`
 - [x] 音量滑条（**原版没有**，属补充）：`Save.volume` 11 档（0.0~1.0，步进 0.1），
       光标停在 SOUND 行时按 ← → 调，行下方 10 格金色音量条实时反馈；
       `Save.vol_db()` 给 dB 增益（0 档 = -80 dB），BGM 叠在 -13 dB 上、音效叠在 -6 dB 上，
@@ -235,13 +281,14 @@ game/
       不再错位到第 41 关。`_confirm` 加了 `lv >= 51` 保护
 - [x] 命数改为 5（原版 `+0x390` 初值 5，此前误当 3）
 - [x] 进场提示：原版没有独立状态，是状态 5 绘制尾部的 `+0xFAC` 倒计时（32 帧 ≈ 2.05 秒），
-      场地中央两行 `START` / `LEVEL n`（`cdwz.png` 第 0/1 行 + 9×9 的 `shuzi_f.png` 关号，
-      落在 y=125 / 165，见 `../docs/code-analysis.md` 3.4.7）。进关、过关进下一关、暂停页
-      RESTART 都会重新计时；开菜单时立刻收掉（原版这一整段只在状态 5 里画）
+      场地中央两行 `START` / `LEVEL n`（`cdwz.png` 第 0/1 行，落在 y=125 / 165，
+      见 `../docs/code-analysis.md` 3.4.7）。**关号不用原版的 `shuzi_f.png`**——那是 9×9 近黑
+      点阵（R16G20B16），压在深绿草地上看不清，改成 ttf 白字 + 黑描边画在 `x=150`。
+      进关、过关进下一关、暂停页 RESTART 都会重新计时；开菜单时立刻收掉（原版这一整段只在状态 5 里画）
 - [x] 失败结算不再直接回选关：原版是**二选一菜单**（`RETRY` / `SAVE & QUIT`），
       已按状态 16 还原（见上一节），RETRY 走「命回 5 + 分数清零 + 重载本关」
-- [ ] 一处刻意偏离原版：原版菜单只有 4 项、没有选关和帮助入口，这里加了 LEVEL / HELP
-- [ ] 原版菜单是 4 项固定 y=80/112/144/176，本项目 6 项重排成 y=122 起、间距 27
+- [ ] 一处刻意偏离原版：原版菜单只有 4 项、没有选关 / 帮助 / 语言入口，这里加了 LEVEL / HELP / LANGUAGE
+- [ ] 原版菜单是 4 项固定 y=80/112/144/176，本项目 7 项重排成 y=112 起、间距 22
 
 ### 暂停 / 帮助 / 音乐
 
@@ -270,15 +317,25 @@ game/
 | --- | --- | --- | --- |
 | 全通关结局页 | `sub_80A0773C` 判到 51 关直接存档回菜单，没有结局画面 | 加一页 ALL CLEAR（大 WIN + 礼花 + 总分） | `scene/ending.tscn` |
 | 音量滑条 | 只有 `+0xC5` 布尔开关 | 11 档滑条 + 行下方 10 格音量条，BGM/音效分别叠 -13/-6 dB | `save.gd` `menu.gd` `bgm.gd` |
-| 主菜单 6 项 | 4 项，y 固定 80/112/144/176 | 加 LEVEL / HELP 两项，y=118 起、行距 26 | `menu.gd` |
+| 主菜单 7 项 | 4 项，y 固定 80/112/144/176 | 加 LEVEL / HELP / LANGUAGE 三项，y=112 起、行距 22 | `menu.gd` |
+| 菜单项文字 | `cdwz` 那张「8 行菜单文字」按行切的点阵图 | 改成 `Label`（走 ttf），否则切语言时没法变字；亮度 0.8 / 1.0 表示未选 / 选中 | `menu.tscn` `menu.gd` |
+| 界面语言 | 只有英文，没有语言选项 | `lang/lang.csv` + `autoload/i18n.gd`（照 `Dingoo-Snake-remake`），菜单 LANGUAGE 行左右切中/英，存 `block_breaker.cfg` 的 `settings/lang`；帮助页正文仍是原版贴图不翻 | `i18n.gd` `menu.gd` |
 | 结算页压暗 | `+0xAE8` 那张背景未定位到 | 结算页 `Result/Dim` 是 ColorRect：动画期 0.25、定格后 0.62 | `game.gd` `refreshResult()` |
-| 结算/暂停页选中光标 | `jiantou.png` 箭头钉在 `x=45` | 改用金色描边高亮框 + 文字提亮（与菜单/选关一致），箭头不再画 | `game.tscn` |
+| 结算/暂停页选中光标 | `jiantou.png` 箭头钉在 `x=45` | 三页统一成「金色描边高亮框 + 文字变亮」，**不画箭头**：一对箭头曾经加过（`jiantou_lit.png`，金色重着色版），2026-12-12 按要求整体撤掉，节点和代码已清干净，金色版 `jiantou_lit.png` 连 `.import` 一起删了（零引用），原版 `jiantou.png` 保留作对照 | `game.tscn` `menu.tscn` `game.gd` `menu.gd` |
+| 菜单箭头素材 | 原版 `jiantou.s3dtex`（16×18，深紫到近黑，配原版绿底几乎看不清） | 按原图明暗层次重着色出金色版 `jiantou_lit.png`（描边深棕 #7A3A00 / 主体金 #FFC13A / 高光 #FFF6B8）；界面不再引用后连同 `.import` 已删除，原始 `jiantou.png` 保留 | `assets/sprite/jiantou.png` |
 | 挡板场景化 | 原版一个 ctx 字段簇 | `scene/paddle.tscn` + `paddle.gd`，绘制/档位/下沉演出全在里面 | `paddle.gd` |
+| 挡板反弹的速度 | `vx = offset×vy×2/宽`，落点越靠边球速越快（正中 156、边缘 349） | 方向照同一套公式，**速度大小锁成球当前的值**，只有变速道具 7/8 能改它 | `game.gd` `bouncePaddle()` / `ball.gd` `launchFrom()` |
+| 挡板移动上限 | `+0x28` 上限 33.4 px/帧（522 px/s），加速度 8 px/帧² | 开局上限 **300 px/s**（19.2 px/帧）、加速度 **1220.7 px/s²**（按住约 0.25 s 到满速）；道具 12 能一路加到 **`V_MAX_CAP = 406.25`**（26 px/帧），道具 13 最低 **`PADDLE_VMAX_MIN = 278.125`**。常量全部 px/s 绝对值，不用「原版 px/帧 × 15.625」的乘法。`V_MAX` 管开局（`resetItems()` 读它），`V_MAX_CAP` 只管道具 12 的天花板 —— **两个都必须留在 `paddle.gd`**：曾经把开局值也当上限用（`V_MAX` 同时当 cap），结果 `V_MAX` 调到 300 后道具 12 一加就被夹回去，看着像「吃了没反应」 | `paddle.gd` `V_MAX` / `V_MAX_CAP` / `ACCEL` |
 | 穿透球皮肤 | 组 3 = 10×10 紫球 | 照抄组表，另外多画一圈淡蓝光环，一眼看出处于穿透态 | `ball.gd` |
-| 字体 | 点阵表 `shuzi_a..g` / `cdwz` / `bzwz` | 统一 ttf，走 `UI.font()`，改 `FONT_PATH` 一处全局生效 | `ui_font.gd` |
+| 速度单位 | 原版都是「px/帧」，代码里靠 `ORIG_FPS = 15.625` 乘出来 | **系数已全部删掉**（2026-12-12），每个速度都写成 px/s 绝对值，改一个数就生效：<br>`BALL_VY 156.25` / `BALL_VX_MAX 312.5` / `V_START 62.5` / `ACCEL 1220.703125` / `V_MAX 406.25` / `PADDLE_VMAX_STEP 179.6875` / `PADDLE_VMAX_MIN 278.125` / `item FALL 31.25`。掉球演出和开场提示改按「64 ms/拍」的秒制（`DIE_FRAME_TIME`、`intro_text.FRAME_TIME`），跟物理 tick 无关 | `game.gd` `paddle.gd` `item.gd` `intro_text.gd` |
+| 字体 | 点阵表 `shuzi_a..g` / `cdwz` / `bzwz` | 统一 ttf（当前阿里巴巴普惠体 85 Bold），走 `UI.font()`，改 `FONT_PATH` 一处全局生效 | `ui_font.gd` |
 | 第 51 关的位置 | 51 关 | `bt.png` 只有 5 条横幅，挂第 5 世界末尾多占一行 | `select.gd` |
 | 音效采样率 | 原版 war 音频 | 重采样到 16000 Hz | `assets/sound/` |
-| 进场提示少一张小图 | 提示段开头还 `blit(+0x358)` 一张约 160×15 的图到 `(40,108)` | 该图未能在 51 张纹理里对上号，先不画，只留 START / LEVEL n | `game.gd` `drawIntro()` |
+| 进场提示关号 | 9×9 `shuzi_f.png` 点阵（近黑色 R16G20B16） | 深绿背景上几乎看不见，改成 ttf 白字 + 2px 黑描边，字号 13 对齐 LEVEL 行 | `intro_text.tscn` `Num` |
+| 进场提示背景框 | `bjkuang_b.png`（90×89）两段横拼，画在 `(30,108)` / `(120,108)`，围出 180×89 | 素材只有上下两组「黑-白-黑」双线、中间 y=12..76 是色键全透；原版在 40 / 130，重制左移 10 让它居中于 240 宽；原版结算页也用同一张，是通用外框 | `intro_text.tscn` `FrameL`/`FrameR` |
+| 进场提示暗罩 | 原版没有独立填充调用，暗化藏在渲染参数里 | 重制补一块 `Polygon2D`，范围与框相同、`Color(0,0,0,0.5)`，压在框和文字之下 | `intro_text.tscn` `Shade` |
+| 进场提示居中 | 原版框起始 `x=40`、文字在 `(70,125)`/`(70,165)` | 180 宽的框从 40 起右边只剩 20，整体偏右 10；重制框移到 `30`、两行文字移到 `(57,125)`/`(50,165)`，框中心与两行文字中心都落在 119.75 | `intro_text.tscn` |
+| 进场提示场景化 | 原版挂在状态 5 绘制尾部 | `scene/intro_text.tscn` + `intro_text.gd`，自己计时、自己收；`game.gd` 只调 `play()` / `suspend()` / `resume()` / `stop()` | `intro_text.gd` |
 
 ## 调试钩子
 
@@ -300,7 +357,8 @@ game/
 | `--skin=0\|1` | 直接给所有球套皮肤：`0` 普通球（组 0，8×8 橙火球）、`1` 变宽球（组 1，11×11），截图对比用 |
 | `--shot=<绝对路径>` | 任意场景截一张图存 PNG 后退出。只有 `game` 场景按**物理帧**计（`Debug` 节点数帧，和 die / result 状态对齐）；别的场景走 autoload `Shot` 按渲染帧计 |
 | `--shotframe=<N>` | 截图前等待的帧数，默认 12；小于 5 会截到黑屏 |
-| `--menusel=<N>` | 菜单直接把光标放到第 N 项（`4` 就是 SOUND，用来截音量条） |
+| `--menusel=<N>` | 菜单直接把光标放到第 N 项（`4` 是 SOUND，`5` 是 LANGUAGE，用来截音量条 / 语言行） |
+| `--lang=zh\|en` | 临时覆盖界面语言（**不写存档**），任何场景都认；用来对拍中英两版截图 |
 
 截图示例：
 

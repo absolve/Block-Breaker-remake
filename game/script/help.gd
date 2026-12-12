@@ -24,6 +24,7 @@ var t = 0.0
 
 func _ready() -> void:
 	UI.applyTo(self)
+	tip.text = I18n.t("help.tip")
 
 
 func _process(delta: float) -> void:

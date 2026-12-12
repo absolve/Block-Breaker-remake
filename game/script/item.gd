@@ -7,7 +7,7 @@ extends Area2D
 signal collected(kind: int)
 
 const TYPES = 14            # item.png 一格里 14 种图标
-const FALL = 2.0 * 15.625   # 原版 0x80A096F0：+0x950 += 0x200，2px/帧 → 31.25 px/s
+const FALL = 31.25          # 原版 0x80A096F0：+0x950 += 0x200（2 px/帧 = 31.25 px/s，64 Hz 每帧 0.49 px）
 const MAX_Y = 313.0         # 原版 0x80A09CD8：y >> 8 >= 0x139 就删
 
 var type = 0                # 0..13，对应 item.png 第几格

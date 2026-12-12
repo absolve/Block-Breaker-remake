@@ -1,0 +1,42 @@
+keys,en,zh
+title.press,PRESS SPACE,按 SPACE 开始
+title.build,REMAKE BUILD,重制版
+menu.start,START GAME,开始游戏
+menu.continue,CONTINUE GAME,继续游戏
+menu.level,LEVEL SELECT,选择关卡
+menu.help,HELP,操作说明
+menu.sound,SOUND,音效
+menu.language,LANGUAGE,语言
+menu.quit,QUIT,退出游戏
+menu.on,ON,开
+menu.off,OFF,关
+menu.hint.start,Start from stage 1,从第 1 关开始
+menu.hint.continue,Resume your progress,接着上次的进度
+menu.hint.level,Choose any stage,任意选一关
+menu.hint.help,How to play,操作说明
+menu.hint.sound,On / off sound,开 / 关音效
+menu.hint.language,Switch language,切换界面语言
+menu.hint.quit,Quit the game,退出游戏
+menu.volume,← → Volume (%d / 10),← → 调节音量（%d / 10）
+menu.tip,Up/Down Select   SPACE OK   ESC Title,上下键选择   SPACE 确认   ESC 返回标题
+select.world,WORLD %d,第 %d 世界
+select.tip,Left/Right World   Up/Down Stage   SPACE Start   ESC Menu,左右键切世界   上下键选关   SPACE 开始   ESC 菜单
+game.prompt,SPACE,SPACE
+game.pause,PAUSE,暂停
+game.pause.continue,CONTINUE GAME,继续游戏
+game.pause.restart,RESTART,重打本关
+game.pause.quit,QUIT,放弃本关
+game.pause.hint.continue,Back to the game,继续游戏
+game.pause.hint.restart,Restart this stage,重打本关，当前分数保留
+game.pause.hint.quit,Give up and back to select,放弃本关，回选关
+game.result.next,NEXT STAGE,下一关
+game.result.restart,RESTART,重新开始
+game.result.quit,QUIT,退出
+game.result.score,SCORE %d,分数 %d
+game.result.stage,STAGE %d,第 %d 关
+game.result.hint,Up/Down Select   SPACE OK,上下键选择   SPACE 确认
+ending.title,ALL CLEAR,全部通关
+ending.stages,%d / %d STAGES,共 %d / %d 关
+ending.score,TOTAL SCORE %d,总分 %d
+ending.press,PRESS SPACE,按 SPACE 返回
+help.tip,SPACE / ESC Back,SPACE / ESC 返回

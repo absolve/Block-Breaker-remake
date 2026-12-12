@@ -36,13 +36,18 @@ var parts: Array = []
 
 @onready var winSprite: Sprite2D = $Win
 @onready var confetti: Node2D = $Confetti
+@onready var titleLabel: Label = $Title
+@onready var stagesLabel: Label = $Stages
 @onready var scoreLabel: Label = $Score
 @onready var pressLabel: Label = $Press
 
 func _ready() -> void:
 	UI.applyTo(self)
 	tex = winSprite.texture
-	scoreLabel.text = "TOTAL SCORE %d" % totalScore()
+	titleLabel.text = I18n.t("ending.title")
+	stagesLabel.text = I18n.t("ending.stages", [Save.LEVEL_COUNT, Save.LEVEL_COUNT])
+	scoreLabel.text = I18n.t("ending.score", [totalScore()])
+	pressLabel.text = I18n.t("ending.press")
 	confetti.draw.connect(drawConfetti)
 	rng.randomize()
 	for i in PARTICLE_COUNT:
