@@ -11,8 +11,6 @@ offset_right = 240.0
 offset_bottom = 320.0
 color = Color(0.0431373, 0.027451, 0.0745098, 1)
 
-[node name="Confetti" type="Node2D" parent="."]
-
 [node name="Win" type="Sprite2D" parent="."]
 position = Vector2(22, 58)
 scale = Vector2(1.689655, 1.689655)
@@ -20,6 +18,8 @@ texture = ExtResource("3_win")
 centered = false
 region_enabled = true
 region_rect = Rect2(0, 207, 116, 46)
+
+[node name="Confetti" type="Node2D" parent="."]
 
 [node name="Title" type="Label" parent="."]
 offset_top = 140.0
