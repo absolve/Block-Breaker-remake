@@ -1,5 +1,7 @@
 # Block-Breaker-remake
 
+[English](README_EN.md) | [中文](README.md)
+
 丁果 A320 上那款打砖块（《Block Breaker》）的 Godot 4.7 重制，目标按反汇编 1:1 还原。
 
 ## 文档入口
