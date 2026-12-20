@@ -472,9 +472,10 @@ Block-Breaker-remake/                 # 仓库根（本文档所在位置）
     │   ├── title.gd / menu.gd / select.gd / help.gd / ending.gd # 页面
     │   ├── item.gd                   # 掉落道具（配 scene/item.tscn）
     │   ├── intro_text.gd             # 开场提示「START / LEVEL n」（配 scene/intro_text.tscn，自己计时）
-    │   └── select_row.gd / main.gd   # 选关行子场景 / 旧骨架
+    │   ├── menu_item.gd             # 可复用菜单行（配 scene/menu_item.tscn，悬停 / 左键确认）
+    │   └── select_row.gd            # 选关行子场景
     ├── scene/                        # 与 script/ 一一对应的 .tscn
-    │                                 # 子场景：ball.tscn / paddle.tscn / item.tscn / intro_text.tscn / select_row.tscn
+    │                                 # 子场景：ball.tscn / paddle.tscn / item.tscn / intro_text.tscn / select_row.tscn / menu_item.tscn
     ├── assets/
     │   ├── sprite/                   # 51+ png（全部从原版 .s3dtex 转出）+ 三份烘焙 SpriteFrames
     │   │                             #   result_frames / item_frames / bg_frames.tres（tools/bake_sprites.py 生成）

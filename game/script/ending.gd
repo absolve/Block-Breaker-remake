@@ -129,8 +129,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 进入本页那一次按键会顺带落进来，等一下再收
 	if t < 0.5:
 		return
+	var mouseClick = event is InputEventMouseButton \
+		and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
 	if event.is_action_pressed("launch") or event.is_action_pressed("pause") \
-			or event.is_action_pressed("ui_accept"):
+			or event.is_action_pressed("ui_accept") or mouseClick:
 		get_viewport().set_input_as_handled()
 		goTitle()
 

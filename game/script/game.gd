@@ -166,20 +166,16 @@ const RESULT_HOLD = 0.75       # 结算动画放完后多久才接受按键（�
 #   失败 1 → 同上，存档回菜单
 # 选中项 y = 119 + 27*sel（反汇编里是 *27 + 0x77），光标固定在 x=45。
 # 这些位置现在都摆在 `game.tscn` 的 Result 子树里（Dim / Cleared / Score / Stage /
-# Hl / Opt0 / Opt1 / Hint），脚本只负责填字、挪高亮框、按状态切显隐。
-const RESULT_ROW_TOP = 112.0   # Opt0 的顶边（Hl 跟着它走）
-const RESULT_ROW_STEP = 26.0
+# Opt0 / Opt1 / Hint），脚本只负责填字、切选中态、按状态切显隐。
 
 # --- 暂停页（原版菜单，`bzwz.png` 里写的 "Open Menu — Play Key"）---
 # 三项一直是原版 cdwz 第 4/5/6 行（CONTINUE GAME / RESTART / QUIT），
-# 现在换成场景里的 Label + 一行中文说明，位置写在 `game.tscn` 的 Pause 子树里。
+# 现在换成场景里的 MenuItem + 一行中文说明，位置写在 `game.tscn` 的 Pause 子树里。
 const PAUSE_ITEMS = [
 	{"text": "game.pause.continue", "hint": "game.pause.hint.continue"},
 	{"text": "game.pause.restart", "hint": "game.pause.hint.restart"},
 	{"text": "game.pause.quit", "hint": "game.pause.hint.quit"},
 ]
-const PAUSE_ROW_TOP = 125.0    # Opt0 的顶边（Hl 跟着它走）
-const PAUSE_DY = 30.0
 
 # --- HUD 数字（shuzi_a 橙=命数 / shuzi_b 绿=分数 / shuzi_c 青=关号，单字尺寸） ---
 const DIGIT_A = Vector2(13, 14)     # shuzi_a：命数，橙
@@ -235,17 +231,15 @@ var suppressDrops = false    # --item=N 时置真：关卡自带的掉落先别�
 @onready var intro: Node2D = $Intro            # 开场提示（独立场景）：自己计时、自己收
 @onready var bgSprite: AnimatedSprite2D = $Bg  # 背景：按关卡切帧
 @onready var bgBase: ColorRect = $BgBase       # 背景底色，垫在背景图下面
-# 结算页 / 暂停页的字全是 Label（ttf，不再用 cdwz 那张点阵菜单字），
-# 场景里摆好，这里只管填字、挪高亮框、切显隐。
+# 结算页 / 暂停页的选项全是 `MenuItem`（ttf，不再用 cdwz 那张点阵菜单字），
+# 场景里摆好，这里只管填字、切选中态、接鼠标信号。
 @onready var resultDim: ColorRect = $Result/Dim
 @onready var resultCleared: Label = $Result/Cleared
 @onready var resultScore: Label = $Result/Score
 @onready var resultStage: Label = $Result/Stage
-@onready var resultHl: Panel = $Result/Hl
-@onready var resultOpts: Array = [$Result/Opt0, $Result/Opt1]
+@onready var resultOpts: Array[MenuItem] = [$Result/Opt0, $Result/Opt1]
 @onready var resultHint: Label = $Result/Hint
-@onready var pauseHl: Panel = $Pause/Hl
-@onready var pauseOpts: Array = [$Pause/Opt0, $Pause/Opt1, $Pause/Opt2]
+@onready var pauseOpts: Array[MenuItem] = [$Pause/Opt0, $Pause/Opt1, $Pause/Opt2]
 @onready var pauseHint: Label = $Pause/Hint
 @onready var pauseTitle: Label = $Pause/Title
 # HUD 数字用原版 3 张数字条（shuzi_a 橙=命数 / shuzi_b 绿=分数 / shuzi_c 青=关号），
@@ -313,6 +307,52 @@ func pauseConfirm() -> void:
 			goSelect()
 
 
+## 鼠标命中暂停页哪一行，没命中返回 -1。
+func hitPause(pos: Vector2) -> int:
+	for i in pauseOpts.size():
+		if pauseOpts[i].contains(pos):
+			return i
+	return -1
+
+
+## 鼠标命中结算页哪一行，没命中返回 -1。
+func hitResult(pos: Vector2) -> int:
+	for i in resultOpts.size():
+		if resultOpts[i].contains(pos):
+			return i
+	return -1
+
+
+## 暂停页鼠标：hover 移光标，左键确认。
+func onPauseHovered(i: int) -> void:
+	if state != "pause" or i == pauseCursor:
+		return
+	pauseCursor = i
+	refreshPause()
+
+
+func onPausePressed(i: int) -> void:
+	if state != "pause":
+		return
+	pauseCursor = i
+	pauseConfirm()
+
+
+## 结算页鼠标：hover 移光标，左键确认。
+func onResultHovered(i: int) -> void:
+	if state == "play" or i == resultSel:
+		return
+	resultSel = i
+	refreshResult()
+
+
+func onResultPressed(i: int) -> void:
+	if state == "play":
+		return
+	resultSel = i
+	resultContinue()
+
+
 ## 重打本关：挡板档位、球速倍率、强化计时这些道具状态全部归零，
 ## 只保留累计分数（原版 RESTART 走的是重新装载关卡那条路）。
 func restartLevel(clearScore = true) -> void:
@@ -332,10 +372,7 @@ func refreshPause() -> void:
 		return
 	pauseCursor = posmod(pauseCursor, PAUSE_ITEMS.size())
 	for i in PAUSE_ITEMS.size():
-		var opt: Label = pauseOpts[i]
-		opt.text = I18n.t(PAUSE_ITEMS[i]["text"])
-		opt.modulate.a = 1.0 if i == pauseCursor else 0.5
-	pauseHl.position.y = PAUSE_ROW_TOP + PAUSE_DY * pauseCursor - 1.0
+		pauseOpts[i].setup(i, I18n.t(PAUSE_ITEMS[i]["text"]), i == pauseCursor, 0.5)
 	pauseHint.text = I18n.t(PAUSE_ITEMS[pauseCursor]["hint"])
 
 
@@ -1137,17 +1174,11 @@ func refreshResult() -> void:
 	resultScore.text = I18n.t("game.result.score", [score])
 	resultStage.text = I18n.t("game.result.stage", [levelIndex + 1])
 	resultHint.visible = done
-	resultHl.visible = done
 	for i in resultOpts.size():
-		var opt: Label = resultOpts[i]
-		opt.visible = done
-		if i == 0:
-			var key: String = "game.result.next" if state == "win" else "game.result.restart"
-			opt.text = I18n.t(key)
-		elif i == 1:
-			opt.text = I18n.t("game.result.quit")
-		opt.modulate.a = 1.0 if i == resultSel else 0.5
-	resultHl.position.y = RESULT_ROW_TOP + RESULT_ROW_STEP * resultSel
+		var key: String = "game.result.quit" if i == 1 \
+			else ("game.result.next" if state == "win" else "game.result.restart")
+		resultOpts[i].setup(i, I18n.t(key), i == resultSel, 0.5)
+		resultOpts[i].visible = done
 
 
 # --- 自检钩子 ---
@@ -1198,7 +1229,16 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if state == "pause":
 		get_viewport().set_input_as_handled()
-		if event.is_action_pressed("pause"):
+		if event is InputEventMouseMotion:
+			var i = hitPause(event.position)
+			if i >= 0:
+				onPauseHovered(i)
+		elif event is InputEventMouseButton \
+				and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			var i = hitPause(event.position)
+			if i >= 0:
+				onPausePressed(i)
+		elif event.is_action_pressed("pause"):
 			closePause()
 		elif event.is_action_pressed("ui_up"):
 			pauseCursor = wrapi(pauseCursor - 1, 0, PAUSE_ITEMS.size())
@@ -1210,6 +1250,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			pauseConfirm()
 		return
 	if state != "play":                 # 结算页里 Esc 也当「继续」，别把玩家推回主菜单
+		if event is InputEventMouseMotion:
+			var i = hitResult(event.position)
+			if i >= 0:
+				onResultHovered(i)
+		elif event is InputEventMouseButton \
+				and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			var i = hitResult(event.position)
+			if i >= 0:
+				onResultPressed(i)
 		return
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()

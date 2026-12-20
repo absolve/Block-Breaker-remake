@@ -19,11 +19,13 @@ script = ExtResource("1_select")
 [node name="Bg" type="ColorRect" parent="." unique_id=311199919]
 offset_right = 240.0
 offset_bottom = 320.0
+mouse_filter = 2
 color = Color(0.04, 0.04, 0.07, 1)
 
 [node name="TopBar" type="ColorRect" parent="." unique_id=359458711]
 offset_right = 240.0
 offset_bottom = 56.0
+mouse_filter = 2
 color = Color(0.1, 0.1, 0.18, 1)
 
 [node name="Banner" type="Sprite2D" parent="." unique_id=971028978]
@@ -43,6 +45,7 @@ offset_left = 8.0
 offset_top = 88.0
 offset_right = 232.0
 offset_bottom = 104.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_hl")
 
 [node name="Rows" type="Node2D" parent="." unique_id=889947090]
@@ -84,6 +87,7 @@ position = Vector2(0, 250)
 offset_top = 300.0
 offset_right = 240.0
 offset_bottom = 318.0
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.75, 0.78, 0.9, 0.85)
 theme_override_font_sizes/font_size = 8
 text = "左右键切世界   上下键选关   SPACE 开始   ESC 菜单"

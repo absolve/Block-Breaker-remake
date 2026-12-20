@@ -10,6 +10,7 @@
 [ext_resource type="Script" uid="uid://cr5nvlbcblfuh" path="res://script/game_debug.gd" id="10_debug"]
 [ext_resource type="PackedScene" path="res://scene/paddle.tscn" id="11_paddle"]
 [ext_resource type="PackedScene" path="res://scene/intro_text.tscn" id="12_intro"]
+[ext_resource type="PackedScene" path="res://scene/menu_item.tscn" id="13_item"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
 size = Vector2(8, 320)
@@ -40,6 +41,7 @@ script = ExtResource("1_game")
 z_index = -5
 offset_right = 240.0
 offset_bottom = 320.0
+mouse_filter = 2
 color = Color(0.2, 0.2, 0.2, 1)
 
 [node name="BgBase" type="ColorRect" parent="." unique_id=278728634]
@@ -48,6 +50,7 @@ offset_left = 6.0
 offset_top = 23.0
 offset_right = 234.0
 offset_bottom = 297.0
+mouse_filter = 2
 color = Color(0.290196, 0.6, 0.290196, 1)
 
 [node name="Bg" type="AnimatedSprite2D" parent="." unique_id=355759235]
@@ -154,6 +157,7 @@ region_enabled = true
 region_rect = Rect2(13, 0, 13, 14)
 
 [node name="Prompt" type="Label" parent="Hud" unique_id=1814898867]
+mouse_filter = 2
 offset_left = 60.0
 offset_top = 246.0
 offset_right = 180.0
@@ -174,6 +178,7 @@ z_index = 20
 [node name="Dim" type="ColorRect" parent="Result" unique_id=1567022301]
 offset_right = 240.0
 offset_bottom = 320.0
+mouse_filter = 2
 color = Color(0.03, 0.02, 0.08, 0.25)
 
 [node name="ResultAnim" type="AnimatedSprite2D" parent="Result" unique_id=1463912718]
@@ -184,6 +189,7 @@ sprite_frames = ExtResource("9_result")
 animation = &"win"
 
 [node name="Cleared" type="Label" parent="Result" unique_id=1155842193]
+mouse_filter = 2
 offset_top = 30.0
 offset_right = 240.0
 offset_bottom = 58.0
@@ -194,6 +200,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Score" type="Label" parent="Result" unique_id=1951164227]
+mouse_filter = 2
 offset_top = 66.0
 offset_right = 240.0
 offset_bottom = 84.0
@@ -204,6 +211,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Stage" type="Label" parent="Result" unique_id=388462109]
+mouse_filter = 2
 offset_top = 204.0
 offset_right = 240.0
 offset_bottom = 222.0
@@ -213,38 +221,18 @@ text = "STAGE 1"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Hl" type="Panel" parent="Result" unique_id=984274641]
-offset_left = 46.0
-offset_top = 112.0
-offset_right = 194.0
-offset_bottom = 133.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_hl")
-
-[node name="Opt0" type="Label" parent="Result" unique_id=2009218731]
+[node name="Opt0" parent="Result" unique_id=2009218731 instance=ExtResource("13_item")]
 offset_top = 112.0
 offset_right = 240.0
 offset_bottom = 133.0
-theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 12
-text = "NEXT STAGE"
-horizontal_alignment = 1
-vertical_alignment = 1
 
-[node name="Opt1" type="Label" parent="Result" unique_id=1477236619]
+[node name="Opt1" parent="Result" unique_id=1477236619 instance=ExtResource("13_item")]
 offset_top = 138.0
 offset_right = 240.0
 offset_bottom = 159.0
-theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 12
-text = "QUIT"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="Hint" type="Label" parent="Result" unique_id=1711971859]
+mouse_filter = 2
 offset_top = 252.0
 offset_right = 240.0
 offset_bottom = 272.0
@@ -261,6 +249,7 @@ z_index = 30
 [node name="Dim" type="ColorRect" parent="Pause" unique_id=662451317]
 offset_right = 240.0
 offset_bottom = 320.0
+mouse_filter = 2
 color = Color(0, 0, 0, 0.74)
 
 [node name="Box" type="Panel" parent="Pause" unique_id=1564382182]
@@ -268,9 +257,11 @@ offset_left = 41.0
 offset_top = 98.0
 offset_right = 199.0
 offset_bottom = 210.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_box")
 
 [node name="Title" type="Label" parent="Pause" unique_id=1430079582]
+mouse_filter = 2
 offset_top = 100.0
 offset_right = 240.0
 offset_bottom = 118.0
@@ -280,53 +271,26 @@ text = "PAUSE"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Hl" type="Panel" parent="Pause" unique_id=511426892]
-offset_left = 49.0
-offset_top = 124.0
-offset_right = 191.0
-offset_bottom = 145.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_hl")
-
-[node name="Opt0" type="Label" parent="Pause" unique_id=530076740]
+[node name="Opt0" parent="Pause" unique_id=530076740 instance=ExtResource("13_item")]
 offset_left = 57.0
 offset_top = 125.0
 offset_right = 183.0
 offset_bottom = 146.0
-theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 12
-text = "CONTINUE GAME"
-horizontal_alignment = 1
-vertical_alignment = 1
 
-[node name="Opt1" type="Label" parent="Pause" unique_id=2080462205]
+[node name="Opt1" parent="Pause" unique_id=2080462205 instance=ExtResource("13_item")]
 offset_left = 57.0
 offset_top = 155.0
 offset_right = 183.0
 offset_bottom = 176.0
-theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 12
-text = "RESTART"
-horizontal_alignment = 1
-vertical_alignment = 1
 
-[node name="Opt2" type="Label" parent="Pause" unique_id=696820858]
+[node name="Opt2" parent="Pause" unique_id=696820858 instance=ExtResource("13_item")]
 offset_left = 57.0
 offset_top = 185.0
 offset_right = 183.0
 offset_bottom = 206.0
-theme_override_colors/font_color = Color(0.94, 0.95, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 12
-text = "QUIT"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="Hint" type="Label" parent="Pause" unique_id=775661904]
+mouse_filter = 2
 offset_top = 216.0
 offset_right = 240.0
 offset_bottom = 232.0

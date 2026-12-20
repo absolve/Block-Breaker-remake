@@ -9,20 +9,17 @@ extends Node2D
 ##   +0xFA0   光标，0..3，上下键移动（bit0/bit2 上、bit1/bit3 下）
 ##
 ## 原版菜单文字是从 `cdwz.s3dtex` 那张「8 行菜单文字」里按行切的点阵图。
-## 重制改成 `Label`（走 `UI` 的 ttf）有两个原因：一是跟暂停页 / 结算页统一，
+## 重制改成 `MenuItem`（ttf，走 `UI`）：一是跟暂停页 / 结算页统一复用，
 ## 二是点阵图没法跟着语言变 —— 切中文时字必须现画。文案全部来自 `lang/lang.csv`。
 ##
 ## 原版只有 4 项（START / CONTINUE / SOUND / QUIT），这里补 LEVEL / HELP / LANGUAGE 三项。
 ##
-## 底图 / logo / 7 个菜单项 / 高亮框 / 说明 / 音量条 / 底部提示全部是 `menu.tscn`
-## 的节点，这里只负责光标引起的**状态**（文字、亮度、位置、显隐），不建任何节点。
+## 底图 / logo / 7 个菜单项 / 说明 / 音量条 / 底部提示全部是 `menu.tscn`
+## 的节点，这里只负责光标引起的**状态**（文字、亮度），不建任何节点。
 
 const SELECT_SCENE = "res://scene/select.tscn"
 const GAME_SCENE = "res://scene/game.tscn"
 const HELP_SCENE = "res://scene/help.tscn"
-
-const MENU_Y0 = 112.0            # 第 0 项 Label 的顶边（与 `menu.tscn` 里 Item0 一致）
-const MENU_DY = 22.0             # 行距
 
 # 菜单项 → `lang.csv` 里的 key；hint 是底部那行说明的 key
 const ITEMS = [
@@ -45,14 +42,15 @@ const DIM = 0.8                  # 未选中项的亮度（ttf 比原版点阵�
 
 var cursor = 0
 
-@onready var itemLabels: Array = $Items.get_children()
-@onready var hl: Panel = $Hl
+var items: Array[MenuItem] = []
 @onready var hintLabel: Label = $Hint
 @onready var tipLabel: Label = $Tip
 @onready var volCells: Array = $Volume.get_children()
 
 func _ready() -> void:
 	UI.applyTo(self)
+	for c in $Items.get_children():
+		items.append(c as MenuItem)
 	# 截图/调试用：--menusel=N 直接把光标放到第 N 项（音量条只在 SOUND 行出现）
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menusel="):
@@ -72,19 +70,10 @@ func itemText(i: int) -> String:
 	return I18n.t(ITEMS[i]["key"])
 
 
-## 把光标状态刷到节点上：文字、亮度、高亮框与箭头的位置、说明、音量条。
+## 把光标状态刷到行节点上：文字、亮度、高亮框、说明、音量条。
 func refresh() -> void:
-	for i in itemLabels.size():
-		var l: Label = itemLabels[i]
-		var txt: String = itemText(i)
-		if l.text != txt:
-			l.text = txt
-		var v: float = 1.0 if i == cursor else DIM
-		l.modulate = Color(v, v, v, 1)
-	# 行顶 = 这一项 Label 的上边（Item0 是 112，高 18）。高亮框高 19，压 0.5 与文字同心。
-	# 光标只有这一个盒子指示（2026-12-12 按要求去掉左右箭头），三页（菜单/暂停/结算）一致。
-	var rowTop: float = MENU_Y0 + MENU_DY * cursor
-	hl.position.y = rowTop - 0.5
+	for i in items.size():
+		items[i].setup(i, itemText(i), i == cursor, DIM)
 	refreshHint()
 	refreshVolume()
 
@@ -108,11 +97,11 @@ func refreshVolume() -> void:
 	var lvl = int(round(Save.volume * 10.0))
 	for i in volCells.size():
 		var c: ColorRect = volCells[i]
+		var onCell = i < lvl
 		if c.visible != s:
 			c.visible = s
 		if not s:
 			continue
-		var onCell = i < lvl
 		var col = Color(1, 0.8, 0.33, 1)
 		if not Save.soundOn:
 			col = Color(0.45, 0.45, 0.5, 0.85) if onCell else Color(1, 1, 1, 0.1)
@@ -147,6 +136,26 @@ func go(path: String) -> void:
 		push_error("menu.gd: 打不开 %s (%d)" % [path, err])
 
 
+## 鼠标命中哪一行，没命中返回 -1。
+func hitItem(pos: Vector2) -> int:
+	for i in items.size():
+		if items[i].contains(pos):
+			return i
+	return -1
+
+
+func onHovered(i: int) -> void:
+	if i == cursor:
+		return
+	cursor = i
+	refresh()
+
+
+func onPressed(i: int) -> void:
+	cursor = i
+	confirm()
+
+
 func _process(_delta: float) -> void:
 	var up = Input.is_action_just_pressed("ui_up")
 	var down = Input.is_action_just_pressed("ui_down")
@@ -176,7 +185,17 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_accept") or event.is_action_pressed("launch"):
+	if event is InputEventMouseMotion:
+		var i = hitItem(event.position)
+		if i >= 0:
+			onHovered(i)
+	elif event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		var i = hitItem(event.position)
+		if i >= 0:
+			get_viewport().set_input_as_handled()
+			onPressed(i)
+	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("launch"):
 		get_viewport().set_input_as_handled()
 		confirm()
 	elif event.is_action_pressed("pause"):

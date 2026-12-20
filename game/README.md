@@ -17,6 +17,7 @@ $godot = 'F:\Godot_v4.7.2-stable_win64_console.exe'
 
 **操作**：标题画面按空格进菜单 → 选 START / CONTINUE / LEVEL 进对局；对局里 A/D 或 ←/→
 移动挡板，空格发射，**Esc 打开暂停页**（CONTINUE GAME / RESTART / QUIT）。
+菜单、选关、暂停、结算也支持鼠标：悬停选中一行、左键确认；标题 / 说明 / 结局页左键返回。
 
 想直接看某一关（跳过标题）：
 
@@ -196,11 +197,11 @@ game/
       过关 `NEXT STAGE`（进下一关，最后一关存档回菜单）/ `QUIT`，
       失败 `RESTART`（命回 5 + 分数清零 + 重载本关）/ `QUIT`。跑 `--resulttest` 可验证四条出口
 - [x] 结算页 / 暂停页改成**场景节点搭 UI**（不再 `_draw` 自绘）：`game.tscn` 里
-      `Result`（Dim / ResultAnim / Cleared / Score / Stage / Hl / Opt0 / Opt1 / Hint）和
-      `Pause`（Dim / Box / Title / Hl / Opt0..2 / Hint），字全是 Label 走 ttf；
+      `Result`（Dim / ResultAnim / Cleared / Score / Stage / Opt0 / Opt1 / Hint）和
+      `Pause`（Dim / Box / Title / Opt0..2 / Hint），选项全是复用的 `MenuItem`（走 ttf）；
       脚本只填字（`refreshResult()` / `refreshPause()`）、按 `resultSel` / `pauseCursor`
-      挪 `Hl` 高亮框。选中态是**金色描边高亮框 + 文字变亮**，
-      三页（菜单 / 暂停 / 结算）统一：同一个 `StyleBoxFlat_hl`、同样
+      切选中态。选中态是**金色描边高亮框 + 文字变亮**，
+      三页（菜单 / 暂停 / 结算）统一：同一个 `menu_item.tscn`、同样
       12 号白字 + 2px 黑描边。原版那张箭头 `jiantou` 不画（2026-12-12 定稿）
 - [x] ~~结算选项文字已换成原版素材~~ → 已改为 Label 文本（NEXT STAGE / RESTART / QUIT +
       一行中文说明），原版 cdwz 第 3/6/7 行的像素字不再参与这两页
@@ -318,7 +319,7 @@ game/
 | 全通关结局页 | `sub_80A0773C` 判到 51 关直接存档回菜单，没有结局画面 | 加一页 ALL CLEAR（大 WIN + 礼花 + 总分）。礼花**照原版 WIN 动画的规律做**：8 团碎屑取自 `sucessful` 表用到的 r4/r7/r8/r10~r14，从 WIN 中心朝四周**炸开**（原版 10 帧 @15.625 fps ≈ 0.64 s），靠每团寿命不同实现原版那种「帧数递减、不淡出」的消散；碎屑压在 WIN 之上、文字之下（原版也是碎屑后画盖住字）。~~早先写成从屏顶匀速飘落 + 永久循环，不像烟花~~ | `scene/ending.tscn` `ending.gd` |
 | 音量滑条 | 只有 `+0xC5` 布尔开关 | 11 档滑条 + 行下方 10 格音量条，BGM/音效分别叠 -13/-6 dB | `save.gd` `menu.gd` `bgm.gd` |
 | 主菜单 7 项 | 4 项，y 固定 80/112/144/176 | 加 LEVEL / HELP / LANGUAGE 三项，y=112 起、行距 22 | `menu.gd` |
-| 菜单项文字 | `cdwz` 那张「8 行菜单文字」按行切的点阵图 | 改成 `Label`（走 ttf），否则切语言时没法变字；亮度 0.8 / 1.0 表示未选 / 选中 | `menu.tscn` `menu.gd` |
+| 菜单项文字 | `cdwz` 那张「8 行菜单文字」按行切的点阵图 | 改成复用的 `MenuItem`（走 ttf），否则切语言时没法变字；亮度 0.8 / 1.0 表示未选 / 选中 | `menu_item.tscn` `menu.tscn` `menu.gd` |
 | 界面语言 | 只有英文，没有语言选项 | `lang/lang.csv` + `autoload/i18n.gd`（照 `Dingoo-Snake-remake`），菜单 LANGUAGE 行左右切中/英，存 `block_breaker.cfg` 的 `settings/lang`；帮助页正文仍是原版贴图不翻 | `i18n.gd` `menu.gd` |
 | 结算页压暗 | `+0xAE8` 那张背景未定位到 | 结算页 `Result/Dim` 是 ColorRect：动画期 0.25、定格后 0.62 | `game.gd` `refreshResult()` |
 | 结算/暂停页选中光标 | `jiantou.png` 箭头钉在 `x=45` | 三页统一成「金色描边高亮框 + 文字变亮」，**不画箭头**：一对箭头曾经加过（`jiantou_lit.png`，金色重着色版），2026-12-12 按要求整体撤掉，节点和代码已清干净，金色版 `jiantou_lit.png` 连 `.import` 一起删了（零引用），原版 `jiantou.png` 保留作对照 | `game.tscn` `menu.tscn` `game.gd` `menu.gd` |
@@ -379,9 +380,11 @@ game/
 | `pause` | Esc | Start |
 | `ui_up` / `ui_down` | ↑ / ↓ | D-pad 上/下、左摇杆 Y 轴（Godot 内置） |
 | `ui_accept` | Enter / Space | 走 `launch`：菜单和选关页两个都认 |
+| 菜单悬停 / 确认 | 鼠标移动 / 左键 | — |
 
 原版是掌机 d-pad，手柄映射按「D-pad 优先、左摇杆兜底」配。菜单 / 选关 / 结算都同时接受
-`ui_accept` 和 `launch`，所以手柄 A 键一路能用下来。
+`ui_accept` 和 `launch`，所以手柄 A 键一路能用下来。鼠标只在各菜单页生效：悬停把光标挪到那一行，
+左键等于确认；对局挡板仍只认键盘 / 手柄。
 
 物理层命名：1 `ball`、2 `brick`、3 `wall`、4 `item`、5 `paddle`。
 

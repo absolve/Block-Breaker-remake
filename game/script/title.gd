@@ -29,8 +29,12 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# 原版菜单确认键是 0x10（A 键）；这里 launch 与 pause 都算「开始」
+	# 原版菜单确认键是 0x10（A 键）；这里 launch 与 pause 都算「开始」，左键点一下也进
 	if event.is_action_pressed("launch") or event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		goMenu()
+	elif event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		get_viewport().set_input_as_handled()
 		goMenu()
 

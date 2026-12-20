@@ -36,7 +36,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 进入本页的那一次按键会顺带触发这里，所以等一小会儿再接受输入
 	if t < 0.25:
 		return
-	if event.is_action_pressed("launch") or event.is_action_pressed("pause"):
+	var mouseClick = event is InputEventMouseButton \
+		and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	if event.is_action_pressed("launch") or event.is_action_pressed("pause") or mouseClick:
 		get_viewport().set_input_as_handled()
 		var err = get_tree().change_scene_to_file(MENU_SCENE)
 		if err != OK:

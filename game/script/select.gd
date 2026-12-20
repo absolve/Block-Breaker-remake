@@ -111,8 +111,32 @@ func _process(delta: float) -> void:
 	refresh()
 
 
+## 鼠标落在哪一行（按可见行数夹到 0..n-1）。
+func rowAt(pos: Vector2) -> int:
+	var n = rowsOf(world)
+	var i = int((pos.y - ROW_Y0) / ROW_DY)
+	return clampi(i, 0, n - 1)
+
+
+func hitRow(pos: Vector2) -> bool:
+	var bottom = ROW_Y0 + ROW_DY * rowsOf(world)
+	return pos.x >= 0.0 and pos.x <= 240.0 and pos.y >= ROW_Y0 and pos.y <= bottom
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_accept") or event.is_action_pressed("launch"):
+	if event is InputEventMouseMotion:
+		if hitRow(event.position):
+			var i = rowAt(event.position)
+			if i != index:
+				index = i
+				refresh()
+	elif event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if hitRow(event.position):
+			index = rowAt(event.position)
+			refresh()
+			confirm()
+	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("launch"):
 		get_viewport().set_input_as_handled()
 		confirm()
 	elif event.is_action_pressed("pause"):
